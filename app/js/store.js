@@ -13,7 +13,8 @@
 // IndexedDB nicht zuverlässig speichern.
 
 import { emit } from './events.js';
-import { canvasToJpeg, dataUrlToBlob, blobToDataUrl, drawScaled } from './util.js';
+import { canvasToJpeg, dataUrlToBlob, drawScaled } from './util.js';
+import { zipBlob, readZip, isZip } from './zip.js';
 
 const DB_NAME = 'koerper-verlauf';
 const DEFAULT_POSES = ['Vorne locker', 'Vorne angespannt', 'Seite', 'Rücken'];
@@ -261,21 +262,46 @@ async function processThumbs() {
   thumbRunning = false;
 }
 
-// ---------- Sicherung (JSON mit Bildern als Data-URL)
+// ---------- Sicherung
+//
+// ZIP-Datei mit sicherung.json (Posen und Einträge ohne Bilddaten) und den Bildern unter
+// bilder/<id>.jpg. Ältere Sicherungen (eine JSON-Datei mit Bildern als Data-URL) lassen sich
+// weiterhin laden.
+
+const BACKUP_JSON = 'sicherung.json';
+const imagePath = (e) => `bilder/${e.id}.${/png/.test(e.img?.type) ? 'png' : 'jpg'}`;
 
 export async function backupBlob() {
   const entries = [];
+  const files = [];
   for (const e of state.entries) {
-    const { thumb, ...rest } = e; // Vorschaubilder werden beim Laden neu erzeugt
-    entries.push({ ...rest, img: await blobToDataUrl(imageBlob(e)) });
+    const { thumb, img, ...rest } = e; // Vorschaubilder werden beim Laden neu erzeugt
+    const path = imagePath(e);
+    entries.push({ ...rest, img: path });
+    files.push({ name: path, data: img instanceof Blob ? img : img.buf });
   }
-  const data = { app: 'koerper-verlauf', version: 1, poses: state.poses, entries };
-  return new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const data = { app: 'koerper-verlauf', version: 2, poses: state.poses, entries };
+  return zipBlob([{ name: BACKUP_JSON, data: JSON.stringify(data, null, 1) }, ...files]);
 }
 
-/** Sicherung einlesen. Gibt die Anzahl geladener Bilder zurück; wirft bei ungültiger Datei. */
+/** Sicherung (ZIP oder ältere JSON-Datei) einlesen. Gibt die Anzahl geladener Bilder zurück; wirft bei ungültiger Datei. */
 export async function restoreBackup(file) {
-  const data = JSON.parse(await file.text());
+  let data, imageOf;
+  if (await isZip(file)) {
+    const zip = await readZip(file);
+    const json = zip.get(BACKUP_JSON);
+    if (!json) throw new Error('keine Sicherung');
+    data = JSON.parse(await (await json.read()).text());
+    imageOf = async (x) => {
+      const f = zip.get(x.img);
+      if (!f) throw new Error('Bild fehlt');
+      const blob = await f.read();
+      return new Blob([blob], { type: /\.png$/.test(x.img) ? 'image/png' : 'image/jpeg' });
+    };
+  } else {
+    data = JSON.parse(await file.text());
+    imageOf = async (x) => dataUrlToBlob(x.img);
+  }
   if (data.app !== 'koerper-verlauf') throw new Error('keine Sicherung');
   for (const p of data.poses || []) if (!state.poses.includes(p)) state.poses.push(p);
   await savePoses();
@@ -283,7 +309,7 @@ export async function restoreBackup(file) {
   for (const x of data.entries || []) {
     let blob;
     try {
-      blob = dataUrlToBlob(x.img);
+      blob = await imageOf(x);
     } catch {
       continue;
     }

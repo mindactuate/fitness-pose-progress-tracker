@@ -86,14 +86,6 @@ export function dataUrlToBlob(url) {
   return new Blob([u], { type: m[1] || 'application/octet-stream' });
 }
 
-export const blobToDataUrl = (blob) =>
-  new Promise((resolve, reject) => {
-    const fr = new FileReader();
-    fr.onload = () => resolve(fr.result);
-    fr.onerror = () => reject(fr.error);
-    fr.readAsDataURL(blob);
-  });
-
 /** Canvas als JPEG-Blob (mit Ausweg für Browser, deren toBlob versagt). */
 export function canvasToJpeg(canvas, quality = 0.9) {
   return new Promise((resolve) => {

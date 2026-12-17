@@ -110,9 +110,14 @@ test('Posen verwalten, Sicherung speichern und in leerem Browser wiederherstelle
 
   // Sicherung speichern
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#backup').click()]);
-  expect(download.suggestedFilename()).toMatch(/^Koerper-Verlauf-Sicherung-.*\.json$/);
-  const file = info.outputPath('backup.json');
+  expect(download.suggestedFilename()).toMatch(/^Koerper-Verlauf-Sicherung-.*\.zip$/);
+  const file = info.outputPath('backup.zip');
   await download.saveAs(file);
+  // Gültiges ZIP mit sicherung.json und einem JPEG
+  const zip = require('fs').readFileSync(file);
+  expect(zip.subarray(0, 4).toString('latin1')).toBe('PK\x03\x04');
+  expect(zip.includes('sicherung.json')).toBe(true);
+  expect(zip.includes(Buffer.from([0xff, 0xd8, 0xff]))).toBe(true);
 
   // In einem frischen Browser-Profil wiederherstellen
   const ctx = await browser.newContext();
@@ -208,4 +213,24 @@ test('Pose umbenennen, während Vorschläge offen sind: die Auswahl zieht mit', 
   await expect(page.locator('#poseRows [data-row="Alt"]')).toHaveCount(0);
   await saveSelection(page);
   await expect(page.locator('#poseTabs button.on')).toHaveText('Neu (1)');
+});
+
+test('ältere Sicherung (JSON mit Data-URLs) lässt sich weiterhin laden', async ({ page }) => {
+  await openApp(page);
+  const png = (await syntheticPng(page, '#446688')).toString('base64');
+  const legacy = {
+    app: 'koerper-verlauf',
+    version: 1,
+    poses: ['Vorne locker', 'Alt-Pose'],
+    entries: [{ id: 'alt1', pose: 'Alt-Pose', date: '2025-05-01', created: 1, W: 360, H: 640,
+      pts: { nose: [180, 128], ls: [130, 218], rs: [230, 218], lh: [144, 397], rh: [216, 397], navel: [180, 346] },
+      desc: null, adj: { s: 1, dx: 0, dy: 0, r: 0 }, img: 'data:image/png;base64,' + png }],
+  };
+  await page.locator('[data-v=data]').click();
+  await page.setInputFiles('#restore', { name: 'alt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)) });
+  await expect(page.locator('#st')).toHaveText('1 Bilder aus der Sicherung geladen.');
+  await page.locator('[data-v=cmp]').click();
+  await page.locator('#poseTabs button', { hasText: 'Alt-Pose' }).click();
+  await expect(page.locator('#poseTabs button.on')).toHaveText('Alt-Pose (1)');
+  await expect.poll(() => canvasHasContent(page, '#out')).toBe(true);
 });

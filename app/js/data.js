@@ -62,7 +62,7 @@ async function onAddPose() {
 
 async function onBackup() {
   status('Erstelle Sicherung …');
-  const ok = downloadBlob(`Koerper-Verlauf-Sicherung-${isoDay(new Date())}.json`, await backupBlob());
+  const ok = downloadBlob(`Koerper-Verlauf-Sicherung-${isoDay(new Date())}.zip`, await backupBlob());
   status(ok ? 'Sicherung angeboten.' : 'Speichern ist hier nicht möglich.', !ok);
 }
 
