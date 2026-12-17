@@ -6,6 +6,10 @@ import { state, entriesOf, thumbUrl } from './store.js';
 import { KEYS, render, matrixOf, hasAdjustment, isBackView, pointNames, groupOf, groupsFor } from './align.js';
 import { on, emit } from './events.js';
 import { whenShown, isShown } from './views.js';
+import { attachZoom } from './zoom.js';
+
+let lastView = null; // Bezugsrahmen des zuletzt gezeichneten Vergleichsbildes (für den Zoom)
+let zoom = null;
 
 const cmp = {
   pose: null,
@@ -99,8 +103,12 @@ async function drawNow() {
   }
   const opts = renderOptions();
   renderPointChoice(isBackView(ref));
-  const r = await render($('out'), list, ref, how, opts);
+  const r = await render($('out'), list, ref, how, { ...opts, mag: zoom?.state.mag, center: zoom?.state.center });
   if (seq !== drawSeq) return; // inzwischen neuer Auftrag
+  lastView = r.view;
+  $('out').dataset.zoom = (zoom?.state.mag || 1).toFixed(2);
+  $('out').dataset.center = r.view.center.map((v) => Math.round(v)).join(',');
+  $('zoomReset').hidden = !(zoom?.state.mag > 1);
   $('out').dataset.lines = opts.lines ? r.guideGroups.join(' ') : '';
   showWarnings(L, ref, r.fr, opts.rotate);
   showTransformText(list[0], ref, r.fr, opts.rotate);
@@ -227,6 +235,8 @@ function renderPointChoice(back) {
 
 export function initCompare() {
   renderPointChoice(false);
+  zoom = attachZoom($('out'), () => lastView, scheduleDraw);
+  $('zoomReset').addEventListener('click', () => zoom.reset());
   $('use').addEventListener('change', (e) => {
     const k = e.target.dataset.k;
     for (const K of KEYS) if (groupOf(K.k) === k) K.on = e.target.checked;
@@ -238,6 +248,7 @@ export function initCompare() {
     if (!p) return;
     cmp.pose = p;
     stopPlay();
+    zoom.reset();
     $('edS').hidden = true;
     renderCompare();
   });

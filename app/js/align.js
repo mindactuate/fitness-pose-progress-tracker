@@ -233,19 +233,25 @@ export const hasAdjustment = (e) => !!e.adj && (e.adj.s != 1 || e.adj.dx || e.ad
 
 /** Größe eines Bildfeldes im Vergleichsbild (Pixel), Abstand, Höhe der Beschriftung */
 const PW = 600, PH = 900, GAP = 12, TOP = 64;
+export const PANEL = { PW, PH, GAP, TOP };
 
 /**
  * Zeichnet das Vergleichsbild.
  *   how: 'grid' (nebeneinander, max. 3 je Zeile) · 'single' · 'blend' (list[0] über list[1])
  *        · 'wipe' (links list[0], rechts list[1])
- *   opts: {zoom (Ausschnitt in % der Rumpflänge), lines, rotate, mix (0–1), labels}
+ *   opts: {zoom (Ausschnitt in % der Rumpflänge), lines, rotate, mix (0–1), labels,
+ *          mag (Vergrößerung, 1 = ganzer Ausschnitt), center ([x, y] in Bildpunkten der Referenz)}
+ * Ergebnis: {mats, fr, guideGroups, view: {x0, y0, K, cols, center}}; mit view lassen sich Punkte
+ * im Vergleichsbild in Bildpunkte der Referenz umrechnen (für den Zoom).
  */
 export async function render(cv, list, ref, how, opts) {
-  const { zoom = 270, lines = true, rotate = false, mix = 0.5, labels = true } = opts;
+  const { zoom = 270, lines = true, rotate = false, mix = 0.5, labels = true, mag = 1, center = null } = opts;
   const ims = await Promise.all(list.map(loadImage));
   const fr = frameOf(ref);
-  const h = (fr.T * zoom) / 100, w = (h * PW) / PH;
-  const x0 = (fr.sm[0] + fr.hm[0]) / 2 - w / 2, y0 = fr.sm[1] - 0.36 * h, K = PH / h;
+  const h0 = (fr.T * zoom) / 100;
+  const c = center || [(fr.sm[0] + fr.hm[0]) / 2, fr.sm[1] - 0.36 * h0 + h0 / 2];
+  const h = h0 / Math.max(1, mag), w = (h * PW) / PH;
+  const x0 = c[0] - w / 2, y0 = c[1] - h / 2, K = PH / h;
   const n = list.length;
   const cols = how == 'grid' ? Math.min(n, 3) : 1, rows = how == 'grid' ? Math.ceil(n / 3) : 1;
   const Wd = cols * PW + (cols - 1) * GAP, Hd = rows * (PH + TOP) + (rows - 1) * GAP;
@@ -330,5 +336,5 @@ export async function render(cv, list, ref, how, opts) {
     label(fmtDate(list[1].date), 0, 0, 'right');
     guides(0, 0, PW);
   }
-  return { mats, fr, guideGroups };
+  return { mats, fr, guideGroups, view: { x0, y0, K, cols, center: c } };
 }
