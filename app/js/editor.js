@@ -269,6 +269,9 @@ function onPointerDown(e) {
     }
   }
   if (!best) return;
+  e.preventDefault(); // keine Textauswahl beim Ziehen
+  document.documentElement.classList.add('dragging');
+  getSelection()?.removeAllRanges();
   drag = { k: best, ox: P[best][0] * view.sc - x, oy: P[best][1] * view.sc - y };
   if (entry.frameT == null) entry.frameT = torsoLength(entry); // Ausschnitt bleibt, wie er war
   entry.moved = { ...entry.moved, [best]: true }; // selbst gesetzt: zählt auch, wenn als verdeckt gemeldet
@@ -289,6 +292,7 @@ function onPointerMove(e) {
 async function onPointerUp() {
   if (!drag) return;
   drag = null;
+  document.documentElement.classList.remove('dragging');
   drawPoints();
   redrawCompare();
   await save();
@@ -325,6 +329,8 @@ export function initEditor() {
   });
 
   ed.addEventListener('pointerdown', onPointerDown);
+  // iOS startet sonst bei längerem Halten eine Textauswahl in der Umgebung (Hinweistexte)
+  ed.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   ed.addEventListener('pointermove', onPointerMove);
   ed.addEventListener('pointerup', onPointerUp);
   ed.addEventListener('pointercancel', onPointerUp);

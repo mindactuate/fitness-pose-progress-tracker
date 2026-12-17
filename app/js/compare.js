@@ -103,7 +103,9 @@ async function drawNow() {
   }
   const opts = renderOptions();
   renderPointChoice(isBackView(ref));
-  const r = await render($('out'), list, ref, how, { ...opts, mag: zoom?.state.mag, center: zoom?.state.center });
+  // Auf schmalen Bildschirmen höchstens zwei Bilder je Zeile, damit sie groß genug bleiben
+  const maxCols = $('out').clientWidth && $('out').clientWidth < 560 ? 2 : 3;
+  const r = await render($('out'), list, ref, how, { ...opts, mag: zoom?.state.mag, center: zoom?.state.center, maxCols });
   if (seq !== drawSeq) return; // inzwischen neuer Auftrag
   lastView = r.view;
   $('out').dataset.zoom = (zoom?.state.mag || 1).toFixed(2);

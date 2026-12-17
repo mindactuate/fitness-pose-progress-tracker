@@ -240,12 +240,13 @@ export const PANEL = { PW, PH, GAP, TOP };
  *   how: 'grid' (nebeneinander, max. 3 je Zeile) · 'single' · 'blend' (list[0] über list[1])
  *        · 'wipe' (links list[0], rechts list[1])
  *   opts: {zoom (Ausschnitt in % der Rumpflänge), lines, rotate, mix (0–1), labels,
- *          mag (Vergrößerung, 1 = ganzer Ausschnitt), center ([x, y] in Bildpunkten der Referenz)}
+ *          mag (Vergrößerung, 1 = ganzer Ausschnitt), center ([x, y] in Bildpunkten der Referenz),
+ *          maxCols (Bilder je Zeile bei 'grid', Standard 3)}
  * Ergebnis: {mats, fr, guideGroups, view: {x0, y0, K, cols, center}}; mit view lassen sich Punkte
  * im Vergleichsbild in Bildpunkte der Referenz umrechnen (für den Zoom).
  */
 export async function render(cv, list, ref, how, opts) {
-  const { zoom = 270, lines = true, rotate = false, mix = 0.5, labels = true, mag = 1, center = null } = opts;
+  const { zoom = 270, lines = true, rotate = false, mix = 0.5, labels = true, mag = 1, center = null, maxCols = 3 } = opts;
   const ims = await Promise.all(list.map(loadImage));
   const fr = frameOf(ref);
   const h0 = (fr.T * zoom) / 100;
@@ -253,7 +254,7 @@ export async function render(cv, list, ref, how, opts) {
   const h = h0 / Math.max(1, mag), w = (h * PW) / PH;
   const x0 = c[0] - w / 2, y0 = c[1] - h / 2, K = PH / h;
   const n = list.length;
-  const cols = how == 'grid' ? Math.min(n, 3) : 1, rows = how == 'grid' ? Math.ceil(n / 3) : 1;
+  const cols = how == 'grid' ? Math.min(n, maxCols) : 1, rows = how == 'grid' ? Math.ceil(n / cols) : 1;
   const Wd = cols * PW + (cols - 1) * GAP, Hd = rows * (PH + TOP) + (rows - 1) * GAP;
   cv.width = Wd;
   cv.height = Hd;
@@ -313,7 +314,7 @@ export async function render(cv, list, ref, how, opts) {
 
   if (how == 'grid') {
     list.forEach((e, j) => {
-      const px = (j % 3) * (PW + GAP), py = Math.floor(j / 3) * (PH + TOP + GAP);
+      const px = (j % cols) * (PW + GAP), py = Math.floor(j / cols) * (PH + TOP + GAP);
       draw(j, px, py, 1);
       label(fmtDate(e.date), px, py);
       guides(px, py, PW);
