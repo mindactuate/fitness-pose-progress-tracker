@@ -23,8 +23,9 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
 3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
 4. **Vergleichen.** Es gibt vier Ansichten: Nebeneinander, Wischen, Überblenden und Verlauf (Daumenkino über alle Termine).
-   - Die Bilder werden über die Körperpunkte aufeinander ausgerichtet. Anker sind die Schultern. Hüfte, Kopf und Bauchnabel zählen nur, wenn sie dazu passen: Von hinten oder wenn Arme und Hände davor sind, liegen die erkannten Punkte oft daneben (etwa die Hüfte auf den Fäusten). Solche Punkte lässt die App weg und sagt es dir.
-   - Unter „Ausrichtung bearbeiten“ ziehst du Punkte an die richtige Stelle; blasse Punkte zählen gerade nicht. Schultern am besten auf die knöcherne Schulterecke setzen, nicht auf den Muskel. Bei Rückenposen heißt der rote Punkt „Nacken“ und der gelbe „unterer Rücken“.
+   - Die Bilder werden über Körperpunkte aufeinander ausgerichtet, standardmäßig über **Schultern und Kniemitte**. Beide sind auch in Unterwäsche gut zu sehen, und weil die Knie weit von den Schultern entfernt liegen, wird die Größe genau.
+   - Weitere Punkte wählst du unter „Ausrichten nach“: Hüfte, Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken) und Bauchnabel (von hinten: unterer Rücken). Die Schultern sind der Anker; alle anderen Punkte zählen nur, wenn sie dazu passen. Von hinten oder wenn Arme und Hände davor sind, liegen erkannte Punkte oft daneben (etwa die Hüfte auf den Fäusten). Solche Punkte lässt die App weg und sagt es dir.
+   - Unter „Ausrichtung bearbeiten“ siehst du nur die gewählten Punkte und ziehst sie an die richtige Stelle; blasse Punkte zählen gerade nicht. Am besten eignen sich Knochen, die sich durch Training nicht verschieben: Schultern auf die knöcherne Schulterecke (nicht auf den Muskel), Kniemitte zwischen die Kniescheiben. Muskeln, Fett oder Brustwarzen als Bezugspunkt würden genau die Veränderung verstecken, die du sehen willst.
    - Der Bildausschnitt richtet sich nach der Rumpflänge der Referenz. Verschiebst du Punkte, bleibt er, wie er war.
    - Größe, Lage und Drehung kannst du zusätzlich von Hand korrigieren.
    - Stand die Kamera anders (näher, weiter weg, andere Höhe), weist die App darauf hin. Das kann keine Ausrichtung ausgleichen; die Vorlage bei „Jetzt aufnehmen“ hilft, gleich zu bleiben.
@@ -95,6 +96,7 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `align.js` | Ähnlichkeitstransformation über die Körperpunkte, Zeichnen der Vergleichsbilder |
 | `compare.js` | Vergleichsansicht: Termine, Modi, Regler, Warnungen, PNG-Export |
 | `editor.js` | Feinkorrektur der Ausrichtung mit Vorschau |
+| `upgrade.js` | Ergänzt bei älteren gespeicherten Bildern einmalig neue Ausrichtungspunkte |
 | `data.js` | Posen umbenennen, löschen, anlegen; Sicherung |
 
 Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander direkt aufzurufen. Die Events heißen `data-changed`, `compare:redraw`, `compare:drawn`, `compare:focus`, `editor:open`, `pose:renamed` und `pose:deleted`.
@@ -112,9 +114,11 @@ Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander
    Ohne gespeicherte Bilder greifen Regeln, und die Vorschläge sind immer „Bitte prüfen“.
 5. **Bestes Bild.** Um den gewählten Zeitpunkt werden ±2 Videobilder in voller Auflösung gelesen, mit der echten Bildrate des Videos (aus der MP4-Datei oder beim Abspielen gemessen). Das schärfste (Laplace-Varianz) wird als JPEG mit 1440 px Breite gespeichert, dazu ein Vorschaubild mit 240 px.
 6. **Ausrichtung.** Jedes Bild wird nach der Methode der kleinsten Quadrate auf die Referenz abgebildet (Skalierung, Verschiebung, optional Drehung), dazu kommt die Feinkorrektur. Der Körper wird dabei nicht verzerrt.
-   - Zuerst nur über die Schultern. Dann prüft die App für Hüfte, Kopf und Bauchnabel, wie weit sie von der Stelle entfernt liegen, an der die Schultern sie erwarten lassen. Über 0,18 Schulterbreiten (bei selbst gesetzten Punkten 0,35) oder bei einer Sichtbarkeit unter 0,5 laut MediaPipe bleibt der Punkt weg. Die Grenze stammt aus echten Vergleichen: Hüfte auf den Fäusten 0,27, Hüfte von hinten 0,21, brauchbare Hüfte 0,12.
-   - Rückenansicht (kein Gesicht erkannt oder „Rücken“ im Posennamen): Der rote Punkt sitzt am Nacken statt an der geratenen Nase.
-   - Hinweise: Person über 12 % größer oder kleiner im Bild (Kamera näher oder weiter weg), Kopf über 15 % anders über den Schultern (Kamerahöhe oder Kopfhaltung), mittlere Restabweichung über 8 % der Schulterbreite.
+   - Zuerst nur über die Schultern. Dann prüft die App für jeden weiteren gewählten Punkt, wie weit er von der Stelle entfernt liegt, an der die Schultern ihn erwarten lassen. Erlaubt sind 12 % seines Abstands zur Schultermitte, mindestens 0,18 Schulterbreiten; selbst gesetzte Punkte bekommen doppelt so viel. Weiter weg oder bei einer Sichtbarkeit unter 0,5 laut MediaPipe bleibt der Punkt weg. Die Grenze stammt aus echten Vergleichen: Hüfte auf den Fäusten 0,27, Hüfte von hinten 0,21, brauchbare Hüfte 0,12 Schulterbreiten.
+   - Kniemitte: Mitte zwischen beiden Knien, damit eine breitere oder schmalere Fußstellung nichts verschiebt. Halsgrube: knapp über der Schultermitte Richtung Mund geschätzt (MediaPipe kennt sie nicht direkt).
+   - Rückenansicht (kein Gesicht erkannt oder „Rücken“ im Posennamen): Der rote Punkt sitzt am Nacken, zwischen Schulter- und Ohrenmitte.
+   - Ältere Bilder (vor Kniemitte und Halsgrube) bekommen die neuen Punkte beim nächsten Start einmalig aus dem gespeicherten Bild, lokal auf dem Gerät. Schultern, Hüfte und selbst gesetzte Punkte bleiben unverändert.
+   - Hinweise: Person über 12 % größer oder kleiner im Bild (Kamera näher oder weiter weg), mittlere Restabweichung über 8 % der Schulterbreite.
 
 Die Schwellen stehen kommentiert oben in `js/scan.js`.
 
@@ -132,7 +136,8 @@ IndexedDB-Datenbank `koerper-verlauf` (Name aus der Zeit, als die App „Körper
   img:   { buf, type },  // JPEG, 1440 px breit
   thumb: { buf, type },  // JPEG, 240 px breit (fehlt bei alten Einträgen und wird nachträglich erzeugt)
   W, H,                  // Bildgröße
-  pts,                   // Ausrichtungspunkte in Pixeln: nose, ls, rs, lh, rh, navel → [x, y]
+  pts,                   // Ausrichtungspunkte in Pixeln: ls, rs, kn (Kniemitte), lh, rh, nose (Halsgrube bzw. Nacken), navel → [x, y]
+  ptsV,                  // Stand der Punkte (2 = mit Kniemitte und Halsgrube); ältere werden beim Start ergänzt
   pv,                    // Sichtbarkeit dieser Punkte laut MediaPipe, 0–1 (fehlt bei alten Einträgen)
   moved,                 // im Editor selbst gesetzte Punkte, z. B. { lh: true }
   frameT,                // Rumpflänge vor dem ersten Verschieben; hält den Bildausschnitt fest

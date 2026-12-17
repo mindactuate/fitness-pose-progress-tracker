@@ -14,6 +14,20 @@ const SEARCH_W = 480;
 const searchCanvas = makeCanvas(1, 1);
 const detectCanvas = makeCanvas(1, 1);
 
+/**
+ * Punkte neu erkennen, z. B. in einem gespeicherten Bild: {pts, pv, view} in den Pixeln des
+ * Bildes, oder null ohne erkannte Person.
+ */
+export async function pointsOf(im) {
+  let lm = null;
+  try {
+    lm = await detect(drawScaled(im, DETECT_W, detectCanvas));
+  } catch {}
+  if (!lm) return null;
+  const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height;
+  return { pts: alignPoints(lm, W, H), pv: pointVisibility(lm), view: faceVisible(lm) ? 'front' : 'back' };
+}
+
 /** Kandidat aus einem Bild-, Video- oder Canvas-Element. */
 export async function candidateFrom(src, t = null) {
   const full = drawScaled(src, FULL_W);

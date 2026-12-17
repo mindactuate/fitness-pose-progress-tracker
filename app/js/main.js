@@ -13,6 +13,7 @@ import { $, status } from './util.js';
 import { initViews } from './views.js';
 import { openStore, reload } from './store.js';
 import { initPose } from './detect.js';
+import { upgradePoints } from './upgrade.js';
 import { handleFile } from './scan.js';
 import { unlockVideo, startLoading } from './video.js';
 import { initReview } from './review.js';
@@ -106,6 +107,8 @@ async function cacheForOffline() {
 await openStore();
 await reload();
 const poseReady = await initPose();
+// Einmalig: gespeicherte Bilder bekommen die neuen Punkte (Kniemitte, Halsgrube)
+if (poseReady) await upgradePoints((i, n) => status(`Ergänze die neuen Ausrichtungspunkte in gespeicherten Bildern … ${i} von ${n}`));
 status(poseReady ? 'Bereit.' : 'Die Posenerkennung ließ sich nicht laden. Bilder kannst du über „Selbst wählen“ von Hand übernehmen.', !poseReady);
 cacheForOffline();
 await takeSharedFile();

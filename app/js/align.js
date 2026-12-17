@@ -5,36 +5,45 @@
 // die gewählten Punkte bestimmt; dazu kommt die manuelle Feinkorrektur (adj). Der Körper selbst
 // wird dabei nicht verzerrt.
 //
-// Anker sind die Schultern: Sie werden in fast jeder Pose zuverlässig erkannt. Hüfte, Kopf und
-// Bauchnabel zählen nur, wenn sie zu den Schultern passen (siehe choosePoints). Von hinten oder
-// wenn Arme und Hände davor sind, rät die Erkennung diese Punkte oft falsch.
+// Anker sind die Schultern: Sie werden in fast jeder Pose zuverlässig erkannt. Standardmäßig
+// kommt die Kniemitte dazu: Knie sind auch in Unterwäsche gut zu sehen und liegen weit von den
+// Schultern weg, das macht die Größe genau. Alle Punkte außer den Schultern zählen nur, wenn sie
+// zu den Schultern passen (siehe choosePoints). Von hinten oder wenn Arme und Hände davor sind,
+// rät die Erkennung Hüfte und Bauchnabel oft falsch.
 //
 // Matrizen im Canvas-Format [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f
 
 import { mid, fmtDate } from './util.js';
 import { loadImage } from './store.js';
 
-/** Ausrichtungspunkte; `on` = wird für die Ausrichtung benutzt (im Vergleich umschaltbar). */
+/**
+ * Ausrichtungspunkte; `on` = wird für die Ausrichtung benutzt (im Vergleich umschaltbar).
+ * nose ist der rote Punkt am Hals: von vorne die Halsgrube, von hinten der Nacken (der
+ * Schlüssel heißt aus alten Zeiten noch nose). kn ist die Mitte zwischen den Knien.
+ */
 export const KEYS = [
   { k: 'nose', c: '#e8251a', on: false },
   { k: 'ls', c: '#1f7ae0', on: true },
   { k: 'rs', c: '#1f7ae0', on: true },
   { k: 'navel', c: '#f0a500', on: false },
-  { k: 'lh', c: '#16a06a', on: true },
-  { k: 'rh', c: '#16a06a', on: true },
+  { k: 'lh', c: '#16a06a', on: false },
+  { k: 'rh', c: '#16a06a', on: false },
+  { k: 'kn', c: '#8a4dd6', on: true },
 ];
 const isOn = (k) => KEYS.find((K) => K.k === k).on;
 
 /** Gruppen, die gemeinsam benutzt oder weggelassen werden. */
-const OPTIONAL_GROUPS = [['lh', 'rh'], ['nose'], ['navel']];
+const OPTIONAL_GROUPS = [['kn'], ['lh', 'rh'], ['nose'], ['navel']];
 
 /**
- * Höchster erlaubter Abstand eines Punktes von der Stelle, an der ihn die Schultern erwarten
- * lassen, in Schulterbreiten. Nachgemessen an echten Vergleichen: Hüfte auf den Fäusten 0,27,
- * Hüfte von hinten 0,21, brauchbare Hüfte 0,12. Selbst gesetzte Punkte bekommen mehr Spielraum.
+ * Wie weit ein Punkt von der Stelle entfernt liegen darf, an der ihn die Schultern erwarten
+ * lassen: 12 % seines Abstands zur Schultermitte, mindestens 0,18 Schulterbreiten. Weiter
+ * entfernte Punkte (Knie) bekommen so mehr Spielraum als nahe (Hals, Hüfte). Nachgemessen an
+ * echten Vergleichen: Hüfte auf den Fäusten 0,27, Hüfte von hinten 0,21, brauchbare Hüfte 0,12
+ * Schulterbreiten. Selbst gesetzte Punkte bekommen doppelt so viel Spielraum.
  */
-export const MAX_OFF = 0.18;
-export const MAX_OFF_MOVED = 0.35;
+export const MAX_OFF_SHARE = 0.12;
+export const MAX_OFF_MIN = 0.18;
 /** Darunter gilt ein Punkt als verdeckt (Sichtbarkeit laut MediaPipe, 0–1). */
 export const MIN_VISIBILITY = 0.5;
 
@@ -48,10 +57,20 @@ export function isBackView(e) {
 
 /** Namen der Punktgruppen, je nach Ansicht. */
 export const pointNames = (back) => ({
-  nose: back ? 'Nacken' : 'Kopf',
   ls: 'Schultern',
-  navel: back ? 'unterer Rücken' : 'Bauchnabel',
+  kn: 'Kniemitte',
   lh: 'Hüfte',
+  nose: back ? 'Nacken' : 'Halsgrube',
+  navel: back ? 'unterer Rücken' : 'Bauchnabel',
+});
+
+/** Wohin die Punkte gehören, für den Editor. */
+export const pointHelp = (back) => ({
+  ls: 'Blau: Schultern, auf die knöcherne Schulterecke (nicht auf den Muskel)',
+  kn: back ? 'Lila: Kniemitte, zwischen die Kniekehlen' : 'Lila: Kniemitte, zwischen die Kniescheiben',
+  lh: 'Grün: Hüfte',
+  nose: back ? 'Rot: Nacken, auf den vorstehenden Halswirbel' : 'Rot: Halsgrube, die Mulde oben am Brustbein',
+  navel: back ? 'Gelb: unterer Rücken, zwischen die zwei Grübchen' : 'Gelb: Bauchnabel',
 });
 export const groupOf = (k) => (k === 'rs' ? 'ls' : k === 'rh' ? 'lh' : k);
 
@@ -63,20 +82,23 @@ const apply = (m, p) => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * 
  * Ergebnis: {keys, dropped: [{k, why: 'verdeckt' | 'passt nicht', off}]}, k = Gruppe (ls, lh, nose, navel).
  */
 export function choosePoints(e, ref, rotate) {
-  const on = KEYS.filter((K) => K.on).map((K) => K.k);
-  // Ohne Schultern als Anker: alle gewählten Punkte gleich behandeln (wie bisher)
+  // Gewählte Punkte, die in beiden Bildern vorhanden sind (alte Einträge haben noch keine Kniemitte)
+  const on = KEYS.filter((K) => K.on && e.pts[K.k] && ref.pts[K.k]).map((K) => K.k);
+  // Ohne Schultern als Anker: alle gewählten Punkte gleich behandeln (wie früher)
   if (!on.includes('ls')) return { keys: on.length >= 2 ? on : ['ls', 'rs', 'lh', 'rh'], dropped: [] };
   const keys = ['ls', 'rs'], dropped = [];
   if (e === ref) return { keys: on, dropped };
   const base = fit(e.pts, ref.pts, rotate, keys);
-  const sw = dist(ref.pts.ls, ref.pts.rs) || 1;
+  const sm = mid(ref.pts.ls, ref.pts.rs), sw = dist(ref.pts.ls, ref.pts.rs) || 1;
   for (const g of OPTIONAL_GROUPS) {
     if (!on.includes(g[0])) continue;
     const moved = g.some((k) => e.moved?.[k] || ref.moved?.[k]);
     const hidden = !moved && g.some((k) => (e.pv?.[k] ?? 1) < MIN_VISIBILITY || (ref.pv?.[k] ?? 1) < MIN_VISIBILITY);
     const off = Math.max(...g.map((k) => dist(apply(base.m, e.pts[k]), ref.pts[k]))) / sw;
+    const reach = Math.max(...g.map((k) => dist(ref.pts[k], sm))) / sw; // Abstand zur Schultermitte
+    const limit = Math.max(MAX_OFF_MIN, MAX_OFF_SHARE * reach) * (moved ? 2 : 1);
     if (hidden) dropped.push({ k: g[0], why: 'verdeckt', off });
-    else if (off > (moved ? MAX_OFF_MOVED : MAX_OFF)) dropped.push({ k: g[0], why: 'passt nicht', off });
+    else if (off > limit) dropped.push({ k: g[0], why: 'passt nicht', off });
     else keys.push(...g);
   }
   return { keys, dropped };
@@ -218,9 +240,10 @@ export async function render(cv, list, ref, how, opts) {
     if (!lines) return;
     x.strokeStyle = 'rgba(232,37,26,.85)';
     x.lineWidth = 2;
-    const ys = [fr.sm[1], fr.hm[1]];
-    if (isOn('nose')) ys.push(ref.pts.nose[1]);
-    if (isOn('navel')) ys.push(ref.pts.navel[1]);
+    // Linien auf Höhe der gewählten Punkte der Referenz
+    const ys = [fr.sm[1]];
+    if (isOn('lh')) ys.push(fr.hm[1]);
+    for (const k of ['kn', 'nose', 'navel']) if (isOn(k) && ref.pts[k]) ys.push(ref.pts[k][1]);
     for (const y of ys) {
       const yy = py + TOP + K * (y - y0);
       x.beginPath();

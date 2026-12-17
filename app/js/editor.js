@@ -2,7 +2,7 @@
 
 import { $, status, esc, fmtDate, fmtNum } from './util.js';
 import { state, loadImage, putEntry, deleteEntry, reload } from './store.js';
-import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointNames, groupOf } from './align.js';
+import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointHelp, groupOf } from './align.js';
 import { selectedEntries, renderOptions, droppedText } from './compare.js';
 import { on, emit } from './events.js';
 
@@ -66,11 +66,10 @@ function updateDropped() {
   const list = new Map();
   for (const e of others) for (const d of matrixOf(e, ref, fr, rotate).dropped) list.set(d.k, d);
   dropped = new Set(list.keys());
-  const n = pointNames(isBackView(ref));
+  const help = pointHelp(isBackView(ref));
+  const shown = [...new Set(visibleKeys().map(groupOf))].map((k) => help[k]);
   $('edHint').textContent =
-    `Punkte ziehen, beim Ziehen zeigt eine Lupe die Stelle vergrößert. Blau: ${n.ls}, Grün: ${n.lh}, ` +
-    `Rot: ${n.nose}, Gelb: ${n.navel}.` +
-    ' Schultern am besten auf die knöcherne Schulterecke setzen, nicht auf den Muskel.';
+    'Punkte ziehen, beim Ziehen zeigt eine Lupe die Stelle vergrößert. ' + shown.join('. ') + '. Weitere Punkte wählst du oben bei „Ausrichten nach“.';
   const why = $('edWhy');
   why.hidden = !list.size;
   why.textContent = list.size
@@ -92,6 +91,9 @@ async function drawPreview() {
 }
 
 // ---------- Punkte im Bild
+
+/** Nur die Punkte zeigen, die gerade gewählt sind (und im Bild vorhanden). */
+const visibleKeys = () => KEYS.filter((K) => K.on && entry?.pts[K.k]).map((K) => K.k);
 
 function layout() {
   if (!image || $('edS').hidden) return;
@@ -115,19 +117,20 @@ function drawPoints() {
   const q = (k) => [P[k][0] * sc, P[k][1] * sc];
   ctx.lineWidth = 2;
   ctx.strokeStyle = 'rgba(255,255,255,.85)';
-  for (const [a, b] of [['ls', 'rs'], ['lh', 'rh']]) {
+  const keys = visibleKeys();
+  for (const [a, b] of [['ls', 'rs'], ['lh', 'rh']].filter(([a]) => keys.includes(a))) {
     ctx.beginPath();
     ctx.moveTo(...q(a));
     ctx.lineTo(...q(b));
     ctx.stroke();
   }
-  for (const K of KEYS) {
+  for (const K of KEYS.filter((K) => keys.includes(K.k))) {
     const [x, y] = q(K.k);
     const off = dropped.has(groupOf(K.k));
     ctx.beginPath();
     ctx.arc(x, y, 9, 0, 7);
     ctx.fillStyle = K.c;
-    ctx.globalAlpha = K.on && !off ? 1 : 0.4;
+    ctx.globalAlpha = off ? 0.4 : 1;
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#fff';
@@ -174,11 +177,11 @@ function onPointerDown(e) {
   if (!entry || !view) return;
   const [x, y] = pointerPos(e), P = entry.pts;
   let best = null, bestDist = 34; // Fangradius in px
-  for (const K of KEYS) {
-    const d = Math.hypot(P[K.k][0] * view.sc - x, P[K.k][1] * view.sc - y);
+  for (const k of visibleKeys()) {
+    const d = Math.hypot(P[k][0] * view.sc - x, P[k][1] * view.sc - y);
     if (d < bestDist) {
       bestDist = d;
-      best = K.k;
+      best = k;
     }
   }
   if (!best) return;
