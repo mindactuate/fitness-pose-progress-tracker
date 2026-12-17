@@ -13,6 +13,7 @@ const TYPES = {
   '.wasm': 'application/wasm',
   '.txt': 'text/plain; charset=utf-8',
   '.json': 'application/json',
+  '.woff2': 'font/woff2',
 };
 
 function serve() {
@@ -39,8 +40,12 @@ function serve() {
   const loaded = new Set();
   page.on('requestfinished', (r) => loaded.add(new URL(r.url()).pathname));
   page.on('pageerror', (e) => errors.push(String(e)));
-  // Externe Schriften sind für den Test egal und im CI evtl. nicht erreichbar.
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  // Die App soll ohne Drittanbieter auskommen (Datenschutz): jede externe Anfrage ist ein Fehler.
+  const external = [];
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (/^https?:$/.test(u.protocol) && u.hostname !== '127.0.0.1') external.push(r.url());
+  });
 
   let ok = false;
   try {
@@ -69,10 +74,18 @@ function serve() {
     await page.setInputFiles('#file', { name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
     await page.waitForFunction(() => document.getElementById('st').textContent === 'Foto geladen.', null, { timeout: 120000 });
     console.log('Status nach dem Testbild: Foto geladen.');
-    const modelLoaded = [...loaded].some((p) => p.endsWith('pose_landmark_full.tflite.b64.txt'));
+    const modelLoaded = [...loaded].some((p) => p.endsWith('pose_landmark_full.tflite'));
     console.log(`Modell geladen: ${modelLoaded ? 'ja' : 'nein'}`);
 
-    ok = !isErr && status === 'Bereit.' && modelLoaded && errors.length === 0;
+    const fontsLoaded = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const st = Object.fromEntries([...document.fonts].map((f) => [f.family.replace(/"/g, ''), f.status]));
+      return st['Inter'] === 'loaded' && st['Inter Tight'] === 'loaded';
+    });
+    console.log(`Schriften geladen: ${fontsLoaded ? 'ja' : 'nein'}`);
+    if (external.length) console.error('Externe Anfragen:\n' + external.join('\n'));
+
+    ok = !isErr && status === 'Bereit.' && modelLoaded && fontsLoaded && !external.length && errors.length === 0;
   } catch (e) {
     console.error(e);
   }

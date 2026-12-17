@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Körper-Verlauf</title>
 <meta name="claude:search" content="Ein Fortschritts-Tagebuch für den Körper: Man lädt kurze Progress-Videos, die App zeigt für jede gespeicherte Pose die besten Vorschläge aus dem Video, man wählt einen aus oder sucht das Bild selbst Bild für Bild im Player. Bilder derselben Pose lassen sich nach Datum auswählen, im gleichen Maßstab ausrichten, nebeneinander, per Wischen, überblendet oder als Verlauf vergleichen und im Editor nachjustieren. Alles bleibt lokal im Browser.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-latin-wght.woff2) format("woff2-variations")}
+@font-face{font-family:"Inter Tight";font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-tight-latin-wght.woff2) format("woff2-variations")}
 :root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#22272b);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4b545b,#9aa4ab);--line:light-dark(#b7c0c7,#353c42);--red:#e8251a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -22,7 +24,7 @@ button:disabled{opacity:.45;cursor:default}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .hint{color:var(--mute);font-size:14px;margin:6px 0}
 .card{background:var(--panel);border-radius:14px;padding:16px;margin-top:16px}
-.card h2{font-size:clamp(22px,4vw,30px);margin-bottom:8px}
+.card{scroll-margin-top:110px}.card h2{font-size:clamp(22px,4vw,30px);margin-bottom:8px}
 .row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:10px 0}
 .chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:500}
 .chk input{width:22px;height:22px;accent-color:var(--red)}
@@ -62,6 +64,13 @@ nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0}
 .prow2 h3 small{font:500 13px Inter;color:var(--mute)}
 .refimg{width:34px;height:60px;object-fit:cover;border-radius:5px;background:#000}
 .newrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.newrow input{flex:1 1 160px}
+.prow2.check{border-left:4px solid #f0a500;padding-left:10px}
+.prow2.slim{padding:8px 0}.prow2.slim h3{font-size:16px}.prow2.slim button{min-height:36px;font-size:14px}
+.badge{font:600 12px/1 Inter,sans-serif;padding:5px 8px;border-radius:99px;background:var(--bg);color:var(--mute);white-space:nowrap}
+.badge.ok{background:#16a06a;color:#fff}.badge.check{background:#f0a500;color:#111}
+#sum{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;font-weight:600;margin:8px 0}
+.savebar{position:sticky;bottom:0;z-index:4;background:var(--panel);border-top:1px solid var(--line);margin:0 -16px -16px;padding:10px 16px;border-radius:0 0 14px 14px}
+.savebar .row{margin:0}
 .stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #fineT{font:600 15px Inter;font-variant-numeric:tabular-nums}
 </style>
@@ -79,7 +88,8 @@ nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0}
 
   <section class="card" id="res" hidden>
     <h2>Posen in diesem Video</h2>
-    <p class="hint">Pro Pose zeigt die App ihre besten Vorschläge. Tippe auf ein Bild, um es zu wählen, oder suche es mit „Selbst wählen“ Bild für Bild im Video.</p>
+    <div id="sum" role="status"></div>
+    <p class="hint">Sichere Treffer sind schon ausgewählt. Gelb markierte Posen kurz prüfen: Tippe auf ein Bild, um es zu wählen, oder suche es mit „Selbst wählen“ Bild für Bild im Video.</p>
     <div class="row"><label>Aufnahmedatum <input type="date" id="date"></label></div>
     <div id="poseRows"></div>
     <div id="extraS" class="prow2" hidden>
@@ -88,7 +98,7 @@ nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0}
       <div id="extraRows" class="scroll"></div>
     </div>
     <div class="prow2"><button id="addOwn">+ Weitere Pose selbst im Video wählen</button></div>
-    <div class="row"><button class="go" id="saveSel">Auswahl speichern</button><span id="saveMsg" role="status" style="font-weight:600"></span></div>
+    <div class="savebar"><div class="row"><button class="go" id="saveSel">Auswahl speichern</button><span id="saveMsg" role="status" style="font-weight:600"></span></div></div>
   </section>
 
   <section class="card" id="fine" hidden>
@@ -188,16 +198,6 @@ canvas.view{display:block;width:100%;height:auto;border-radius:10px;background:#
 <div id="vhold" aria-hidden="true" style="position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;overflow:hidden;pointer-events:none"><video id="vid" playsinline muted preload="auto" controls></video></div>
 <footer class="wrap hint" style="padding:20px 16px 40px">Posenerkennung: MediaPipe Pose, lokal im Browser. Ausrichtung: Skalierung, Verschiebung und optional Drehung über die gewählten Punkte, dazu deine Feinkorrektur. Der Körper selbst wird nicht verzerrt.</footer>
 
-<script>
-// Modell-Dateien liegen als Base64-Text vor; Anfragen danach werden hier umgeleitet.
-{
-const cache={};
-const dec=t=>{if(Uint8Array.fromBase64)return Uint8Array.fromBase64(t.trim()).buffer;const s=atob(t.trim()),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
-window.__mpBin=p=>{const k=String(p).split('?')[0];return cache[k]||(cache[k]=fetch(k+'.b64.txt').then(r=>{if(!r.ok)throw new Error(k);return r.text()}).then(dec))};
-const of=window.fetch.bind(window);
-window.fetch=(u,o)=>{const s=typeof u=='string'?u:u&&u.url||'';return /\.(tflite|binarypb)(\?|$)/.test(s)?window.__mpBin(s).then(b=>new Response(b.slice(0))):of(u,o)};
-}
-</script>
 <script src="mp/pose.js"></script>
 <script>
 {
@@ -328,18 +328,25 @@ const blobOf=e=>e.img instanceof Blob?e.img:new Blob([e.img.buf],{type:e.img.typ
 const sizeOf=e=>e.img?(e.img.size??e.img.buf?.byteLength??0):0;
 const urlCache=new Map(),imgCache=new Map();
 const urlOf=e=>{if(!urlCache.has(e.id))urlCache.set(e.id,URL.createObjectURL(blobOf(e)));return urlCache.get(e.id)};
+// Speicher eines gelöschten Bildes freigeben (Blob-URL und dekodiertes Bild)
+function forget(id){const u=urlCache.get(id);if(u)URL.revokeObjectURL(u);urlCache.delete(id);imgCache.delete(id)}
 function img(e){if(imgCache.has(e.id))return imgCache.get(e.id);const p=new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=urlOf(e)});imgCache.set(e.id,p);return p}
 const fmtS=t=>t.toFixed(2).replace('.',',')+' s';
 let dl=null;window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
 async function offer(name,blob){
   if(dl){try{await dl.save({filename:name,data:blob});return true}catch(e){if(e&&e.code=='declined')return true}}
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();return true}catch(e){return false}
+  try{const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);return true}catch(e){return false}
 }
 const examples=p=>ENTRIES.filter(e=>e.pose===p&&e.desc).slice(-12);
 function poseDist(d,p){let b=Infinity;for(const e of examples(p))if(e.desc.length===d.length)b=Math.min(b,dist(d,e.desc));return b}
 
 // ================= Hinzufügen =================
 let SCAN=null,PICK=new Map(),EXTRA=[],scanning=false,curLens='';
+// Das Video bleibt geöffnet, solange man Bilder darin wählt. Danach geben wir es frei:
+// iOS hält sonst Datei und Decoder im Speicher, und bei großen Videos stürzt Safari ab.
+let vidUrl=null;
+function releaseVideo(){vid.pause();vid.removeAttribute('src');vid.load();if(vidUrl){URL.revokeObjectURL(vidUrl);vidUrl=null}}
+const videoUrl=b=>{releaseVideo();return vidUrl=URL.createObjectURL(b)};
 
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f||scanning)return;
@@ -363,7 +370,8 @@ async function capture(t,search){
 }
 
 async function addImage(f){
-  const im=new Image();await new Promise((a,b)=>{im.onload=a;im.onerror=b;im.src=URL.createObjectURL(f)});
+  releaseVideo();
+  const im=new Image(),u=URL.createObjectURL(f);try{await new Promise((a,b)=>{im.onload=a;im.onerror=b;im.src=u})}finally{URL.revokeObjectURL(u)}
   $('date').value=isoDay(new Date(f.lastModified));curLens='';
   const full=frameCanvas(im,1440);let lm=null;try{lm=await detect(frameCanvas(im,960))}catch(e){}
   const c={t:null,blob:await toJpeg(full),thumb:frameCanvas(full,240).toDataURL('image/jpeg',0.8),W:full.width,H:full.height,lm,d:lm?desc(lm):null};
@@ -391,8 +399,8 @@ async function scanVideo(f){
     vid.onloadedmetadata=()=>fin('ok');vid.onerror=()=>fin('err');
     iv=setInterval(()=>{const s=Math.round((performance.now()-t0)/1000);$('scanTx').textContent=`Video wird geöffnet … ${s} s`;if(s>=180)fin('timeout')},1000);
     vid.src=src;if(vid.readyState>=1)fin('ok')});
-  let res=await open(URL.createObjectURL(f));
-  if(res==='err'){const code=vid.error?.code;$('scanTx').textContent=`Erster Versuch gescheitert (Fehler ${code??'?'}), versuche es mit anderem Typ …`;res=await open(URL.createObjectURL(new Blob([f],{type:'video/mp4'})))}
+  let res=await open(videoUrl(f));
+  if(res==='err'){const code=vid.error?.code;$('scanTx').textContent=`Erster Versuch gescheitert (Fehler ${code??'?'}), versuche es mit anderem Typ …`;res=await open(videoUrl(new Blob([f],{type:'video/mp4'})))}
   if(res!=='ok'){st('Das Video ließ sich im Browser nicht öffnen.',true);$('scanTx').textContent=`${res==='timeout'?'Nach 3 Minuten keine Antwort.':'Fehler '+(vid.error?.code??'?')+(vid.error?.message?' ('+vid.error.message+')':'')+'.'} Schick mir diesen Text, dann kann ich gezielt nachbessern.`;scanning=false;return}
   try{await vid.play();vid.pause()}catch(e){}
   seekMiss=0;
@@ -451,18 +459,34 @@ async function scanVideo(f){
   const found=[...PICK.values()].filter(x=>x.cands.length).length;
   $('scanTx').textContent=`${M.length} gehaltene Posen erkannt · Vorschläge für ${found} gespeicherte Pose${found==1?'':'n'} · ${EXTRA.length} weitere`;
   st('Fertig. Prüfe die Vorschläge.');scanning=false;showRes();
+  $('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
 }
 
+// Status einer Pose im aktuellen Video:
+// ok    = Bild gewählt und sicher (gute Übereinstimmung, selbst gewählt oder von dir angetippt)
+// check = bitte prüfen (nur grobe Regel ohne gespeicherte Beispiele, oder Vorschläge ohne Auswahl)
+// none  = nichts gefunden
+function poseState(P){
+  const c=P.cands[P.sel];
+  if(c)return c.custom||P.touched||(!c.rule&&c.score<0.4)?'ok':'check';
+  return P.cands.length&&!P.touched?'check':'none';
+}
+const BADGE={ok:'<span class="badge ok">✓ sicher</span>',check:'<span class="badge check">Bitte prüfen</span>',none:'<span class="badge">Nicht gefunden</span>'};
 function showRes(){
   $('res').hidden=false;
+  const cnt={ok:0,check:0,none:0};
   const rows=POSES.map(p=>{
     const P=PICK.get(p)||{cands:[],sel:-1};PICK.set(p,P);
-    const ex=ENTRIES.filter(e=>e.pose===p),last=ex[ex.length-1];
-    const tiles=P.cands.map((c,i)=>`<button class="tile${P.sel===i?' sel':''}" data-p="${esc(p)}" data-i="${i}"><img src="${c.thumb}" alt=""><span>${c.t!=null?fmtS(c.t):'Foto'}${c.custom?' · selbst gewählt':c.rule?' · Vorschlag':` · ${Math.round(Math.max(0,1-c.score/0.6)*100)} %`}</span></button>`).join('');
-    return `<div class="prow2"><h3>${last?`<img class="refimg" src="${urlOf(last)}" alt="">`:''}${esc(p)} <small>${ex.length?ex.length+' Bild'+(ex.length==1?'':'er')+' bisher':'noch leer'}</small></h3>
-      <div class="scroll" style="margin-top:8px">${tiles}<button class="tile act" data-own="${esc(p)}">Selbst wählen</button><button class="tile act${P.sel===-1?' sel':''}" data-none="${esc(p)}">Nicht in diesem Video</button></div></div>`;
+    const ex=ENTRIES.filter(e=>e.pose===p),last=ex[ex.length-1],state=poseState(P);cnt[state]++;
+    const head=`${last?`<img class="refimg" src="${urlOf(last)}" alt="">`:''}${esc(p)} ${BADGE[state]} <small>${ex.length?ex.length+' Bild'+(ex.length==1?'':'er')+' bisher':'noch leer'}</small>`;
+    if(!P.cands.length)return `<div class="prow2 slim" data-row="${esc(p)}"><h3>${head}${SCAN?.image?'':` <button data-own="${esc(p)}">Selbst wählen</button>`}</h3></div>`;
+    const tiles=P.cands.map((c,i)=>`<button class="tile${P.sel===i?' sel':''}" data-p="${esc(p)}" data-i="${i}" aria-pressed="${P.sel===i}"><img src="${c.thumb}" alt=""><span>${c.t!=null?fmtS(c.t):'Foto'}${c.custom?' · selbst gewählt':c.rule?' · Vorschlag':` · ${Math.round(Math.max(0,1-c.score/0.6)*100)} %`}</span></button>`).join('');
+    return `<div class="prow2${state==='check'?' check':''}" data-row="${esc(p)}"><h3>${head}</h3>
+      <div class="scroll" style="margin-top:8px">${tiles}${SCAN?.image?'':`<button class="tile act" data-own="${esc(p)}">Selbst wählen</button>`}<button class="tile act${P.sel===-1?' sel':''}" data-none="${esc(p)}">Nicht in diesem Video</button></div></div>`;
   }).join('');
   $('poseRows').innerHTML=rows;
+  const n=[...PICK.values()].filter(x=>x.sel>=0).length;
+  $('sum').innerHTML=[`${n} Pose${n==1?'':'n'} ausgewählt`,cnt.check?`<span class="badge check">${cnt.check} bitte prüfen</span>`:'',!cnt.check&&n?'<span class="badge ok">alles klar, einfach speichern</span>':''].filter(Boolean).join(' ');
   $('extraS').hidden=!EXTRA.length;
   $('extraRows').innerHTML=EXTRA.map((x,i)=>`<div class="tile" style="width:150px;cursor:default"><img src="${x.c.thumb}" alt=""><span>${x.c.t!=null?fmtS(x.c.t):'Foto'}</span><input type="text" data-xi="${i}" placeholder="Name" aria-label="Name der neuen Pose" style="min-height:40px;padding:0 8px"><button data-xadd="${i}" style="min-height:40px">Als neue Pose</button></div>`).join('');
   $('addOwn').hidden=!!SCAN?.image;
@@ -473,7 +497,7 @@ $('poseRows').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.own){openFine({pose:b.dataset.own});return}
   const p=b.dataset.p??b.dataset.none;const P=PICK.get(p);if(!P)return;
-  P.sel=b.dataset.none!=null?-1:+b.dataset.i;showRes();
+  P.sel=b.dataset.none!=null?-1:+b.dataset.i;P.touched=true;showRes();
 });
 $('extraRows').addEventListener('click',async e=>{
   const i=e.target.dataset.xadd;if(i==null)return;
@@ -509,7 +533,7 @@ $('fineTake').addEventListener('click',async()=>{
   const c=await capture(vid.currentTime,false);c.custom=true;c.score=0;
   const P=PICK.get(name)||{cands:[],sel:-1};P.cands.unshift(c);P.sel=0;PICK.set(name,P);
   $('fineTake').disabled=false;$('fine').hidden=true;fineFor=null;showVid('scan');showRes();st(`Bild für „${name}“ übernommen.`);
-  [...$('poseRows').querySelectorAll('h3')].find(h=>h.textContent.includes(name))?.scrollIntoView({block:'center'});
+  [...$('poseRows').querySelectorAll('[data-row]')].find(r=>r.dataset.row===name)?.scrollIntoView({block:'center'});
 });
 $('addOwn').addEventListener('click',()=>openFine({isNew:true}));
 
@@ -525,7 +549,7 @@ $('saveSel').addEventListener('click',async()=>{
     }
   }catch(err){msg('Fehler beim Speichern: '+(err&&err.message||err),true);$('saveSel').disabled=false;return}
   $('saveSel').disabled=false;$('saveMsg').textContent='';$('res').hidden=true;$('scan').hidden=true;$('fine').hidden=true;
-  PICK=new Map();EXTRA=[];SCAN=null;
+  PICK=new Map();EXTRA=[];SCAN=null;releaseVideo();
   await reload();cmpPose=take[0][0];cmpSel.delete(cmpPose);show('cmp');
   st(memOnly?`${take.length} Bild(er) übernommen, aber nur bis zum Schließen: Dauerhaft speichern ging hier nicht. Speichere unter „Posen & Daten“ eine Sicherung.`:`${take.length} Bild(er) gespeichert.`,memOnly);
 });
@@ -644,7 +668,7 @@ async function drawPrev(){
 $('edDone').addEventListener('click',()=>{$('edS').hidden=true});
 $('edDel').addEventListener('click',()=>{$('delAsk').hidden=false});
 $('delNo').addEventListener('click',()=>{$('delAsk').hidden=true});
-$('delYes').addEventListener('click',async()=>{await delEntry(edE.id);imgCache.delete(edE.id);urlCache.delete(edE.id);$('edS').hidden=true;st('Bild gelöscht.');await reload()});
+$('delYes').addEventListener('click',async()=>{await delEntry(edE.id);forget(edE.id);$('edS').hidden=true;st('Bild gelöscht.');await reload()});
 function layoutEd(){if(!edIm)return;const dpr=devicePixelRatio||1,maxW=ed.parentElement.clientWidth||300,maxH=innerHeight*.6,sc=Math.min(maxW/edIm.naturalWidth,maxH/edIm.naturalHeight);
   const w=Math.round(edIm.naturalWidth*sc),h=Math.round(edIm.naturalHeight*sc);ed.style.width=w+'px';ed.style.height=h+'px';ed.width=w*dpr;ed.height=h*dpr;view={sc,dpr};drawEd()}
 function drawEd(){
@@ -676,7 +700,7 @@ $('plist').addEventListener('change',async e=>{const i=e.target.dataset.i;if(i==
 $('plist').addEventListener('click',async e=>{const d=e.target.dataset;
   if(d.del!=null){$('plist').querySelectorAll('[data-ask]').forEach(x=>x.hidden=x.dataset.ask!==d.del);return}
   if(d.no!=null){$('plist').querySelector(`[data-ask="${d.no}"]`).hidden=true;return}
-  if(d.yes!=null){const p=POSES[+d.yes];for(const x of ENTRIES.filter(x=>x.pose===p)){await delEntry(x.id).catch(()=>{});imgCache.delete(x.id);urlCache.delete(x.id)}
+  if(d.yes!=null){const p=POSES[+d.yes];for(const x of ENTRIES.filter(x=>x.pose===p)){await delEntry(x.id).catch(()=>{});forget(x.id)}
     POSES.splice(+d.yes,1);PICK.delete(p);cmpSel.delete(p);if(cmpPose===p)cmpPose=null;await setMeta('poses',POSES);await reload();st(`Pose „${p}“ gelöscht.`)}
 });
 $('newPose').addEventListener('keydown',e=>{if(e.key==='Enter')$('addPose').click()});
