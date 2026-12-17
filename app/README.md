@@ -25,6 +25,7 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
 4. **Vergleichen.** Es gibt vier Ansichten: Nebeneinander, Wischen, Überblenden und Verlauf (Daumenkino über alle Termine).
    - Die Bilder werden über die Körperpunkte aufeinander ausgerichtet. Anker sind die Schultern. Hüfte, Kopf und Bauchnabel zählen nur, wenn sie dazu passen: Von hinten oder wenn Arme und Hände davor sind, liegen die erkannten Punkte oft daneben (etwa die Hüfte auf den Fäusten). Solche Punkte lässt die App weg und sagt es dir.
    - Unter „Ausrichtung bearbeiten“ ziehst du Punkte an die richtige Stelle; blasse Punkte zählen gerade nicht. Schultern am besten auf die knöcherne Schulterecke setzen, nicht auf den Muskel. Bei Rückenposen heißt der rote Punkt „Nacken“ und der gelbe „unterer Rücken“.
+   - Der Bildausschnitt richtet sich nach der Rumpflänge der Referenz. Verschiebst du Punkte, bleibt er, wie er war.
    - Größe, Lage und Drehung kannst du zusätzlich von Hand korrigieren.
    - Stand die Kamera anders (näher, weiter weg, andere Höhe), weist die App darauf hin. Das kann keine Ausrichtung ausgleichen; die Vorlage bei „Jetzt aufnehmen“ hilft, gleich zu bleiben.
    - „Als PNG speichern“ teilt oder lädt das Vergleichsbild herunter.
@@ -134,6 +135,7 @@ IndexedDB-Datenbank `koerper-verlauf` (Name aus der Zeit, als die App „Körper
   pts,                   // Ausrichtungspunkte in Pixeln: nose, ls, rs, lh, rh, navel → [x, y]
   pv,                    // Sichtbarkeit dieser Punkte laut MediaPipe, 0–1 (fehlt bei alten Einträgen)
   moved,                 // im Editor selbst gesetzte Punkte, z. B. { lh: true }
+  frameT,                // Rumpflänge vor dem ersten Verschieben; hält den Bildausschnitt fest
   view,                  // 'front' oder 'back' (fehlt bei alten Einträgen)
   desc,                  // Pose-Fingerabdruck (23 Zahlen), fehlt ohne erkannte Person
   src, t,                // Quelldatei und Zeitpunkt im Video
