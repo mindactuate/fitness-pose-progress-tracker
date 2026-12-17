@@ -103,6 +103,7 @@
       <div class="scroll" id="strip"></div>
       <div class="row"><div class="seg" id="modes"><button data-m="side" class="on">Nebeneinander</button><button data-m="wipe">Wischen</button><button data-m="blend">Überblenden</button><button data-m="time">Verlauf</button></div></div>
       <canvas id="out" class="view"></canvas>
+      <div class="row" id="zoomRow"><p class="hint" id="zoomHint">Doppelt tippen vergrößert eine Stelle in allen Bildern gleichzeitig. Vergrößert: ziehen verschiebt, zwei Finger zoomen, nochmal doppelt tippen zeigt wieder alles.</p><button id="zoomReset" hidden>Ganzes Bild</button></div>
       <div class="row" id="timeRow" hidden>
         <label class="rng"><span id="timeT">Termin</span><input type="range" id="tIdx" min="0" max="0" value="0"></label>
         <button id="play">Abspielen</button>
@@ -114,7 +115,6 @@
       <div class="row"><button class="go" id="savePng">Als PNG speichern</button><button id="openEd">Ausrichtung bearbeiten</button></div>
       <p id="tx"></p>
       <div id="warn"></div>
-      <div class="row" id="use"></div>
       <div class="row">
         <label class="chk"><input type="checkbox" id="rot"> Drehung ausgleichen</label>
         <label class="chk"><input type="checkbox" id="lines" checked> Hilfslinien</label>
@@ -128,6 +128,7 @@
     <div class="row"><label>Bild <select id="edSel"></select></label></div>
     <div class="edgrid">
       <div>
+        <div class="row" id="use"></div>
         <p class="hint" id="edHint">Punkte ziehen. Beim Ziehen zeigt eine Lupe die Stelle vergrößert.</p>
         <div class="edwrap"><canvas id="ed"></canvas></div>
         <p class="hint" id="edWhy" hidden></p>

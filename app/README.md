@@ -23,11 +23,12 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
 3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
 4. **Vergleichen.** Es gibt vier Ansichten: Nebeneinander, Wischen, Überblenden und Verlauf (Daumenkino über alle Termine).
+   - **Synchroner Zoom:** Doppelt tippen (am Rechner: doppelt klicken) vergrößert eine Stelle, und zwar in allen Terminen gleichzeitig, weil alle Bilder im selben Bezugsrahmen liegen. Vergrößert verschiebt Ziehen den Ausschnitt, zwei Finger (oder das Mausrad) zoomen weiter, bis 6-fach. Nochmal doppelt tippen oder „Ganzes Bild“ zeigt wieder alles. Der PNG-Export übernimmt den Ausschnitt.
    - Die Bilder werden über Punkte auf der Haut aufeinander ausgerichtet, die sich mit Training kaum verschieben:
      - **Von vorne: Brustwarzen und Bauchnabel.** Die App findet sie selbst.
      - **Von hinten: zwei Merkpunkte**, die du einmal auf zwei markante, einzeln stehende Leberflecke setzt (einen oben, einen unten am Rücken). In jedem weiteren Bild schlägt die App die Stelle vor; du tippst den Punkt zum Bestätigen an oder ziehst ihn zurecht.
    - Fehlen diese Punkte (nicht gefunden, verdeckt, Merkpunkte noch nicht gesetzt), richtet die App nach den Schultern aus und sagt es dir. Sind die erkannten Schultern offensichtlich falsch (schmaler als die Hüfte), weist sie darauf hin.
-   - Weitere Punkte wählst du unter „Ausrichten nach“: Hüfte und Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken). Sie zählen nur, wenn sie zu den Ankern passen.
+   - Weitere Punkte wählst du unter „Ausrichtung bearbeiten“ bei „Ausrichten nach“: Hüfte und Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken). Sie zählen nur, wenn sie zu den Ankern passen.
    - Unter „Ausrichtung bearbeiten“ siehst du die Punkte und ziehst sie an die richtige Stelle; blasse Punkte zählen gerade nicht. „Punkte zurücksetzen“ erkennt alle Punkte des Bildes neu, wie beim Speichern; selbst gesetzte Punkte und Merkpunkte fallen dabei weg.
    - Die roten Hilfslinien liegen auf Höhe der Punkte, nach denen gerade ausgerichtet wird.
    - Warum diese Punkte: An echten Progress-Bildern (je drei von vorne und hinten, jedes gegen jedes) lagen Leberflecke nach der Ausrichtung über Brustwarzen und Bauchnabel im Mittel 1,9 % der Schulterbreite auseinander (höchstens 2,4 %), über die erkannten Schultern 6–8 % (bis 15 %). Mehr geht kaum: Selbst eine Ausrichtung direkt an den Messpunkten ließ 1,2–1,8 % übrig, den Rest machen Haltung und Kameraperspektive. Von hinten scheiterte jede automatische Variante an mindestens einem Bild; zwei von Hand gesetzte Leberflecke passten dagegen in allen Paaren.
@@ -101,6 +102,7 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `camera.js` | Aufnahme mit Vorlage, Live-Prüfung, Selbstauslöser, MediaRecorder |
 | `align.js` | Ähnlichkeitstransformation über die Körperpunkte, Zeichnen der Vergleichsbilder |
 | `compare.js` | Vergleichsansicht: Termine, Modi, Regler, Warnungen, PNG-Export |
+| `zoom.js` | Synchroner Zoom im Vergleichsbild: Doppeltippen, Ziehen, zwei Finger, Mausrad |
 | `editor.js` | Punkte verschieben, Merkpunkte setzen und vorschlagen, Feinkorrektur mit Vorschau |
 | `upgrade.js` | Ergänzt bei älteren gespeicherten Bildern einmalig neue Ausrichtungspunkte |
 | `data.js` | Posen umbenennen, löschen, anlegen; Sicherung |

@@ -1,6 +1,9 @@
 /* Ansicht „Vergleichen“ und Ausrichtungs-Editor */
 
-canvas.view { display: block; width: 100%; height: auto; border-radius: 10px; background: #111; }
+canvas.view { display: block; width: 100%; height: auto; border-radius: 10px; background: #111; cursor: zoom-in; user-select: none; -webkit-user-select: none; }
+canvas.view.zoomed { cursor: grab; }
+#zoomRow { align-items: center; flex-wrap: nowrap; }
+#zoomRow .hint { flex: 1; margin: 6px 0; }
 #tx { font-size: 14px; color: var(--mute); margin: 10px 0 0; }
 #shot { max-width: 100%; margin-top: 12px; border-radius: 10px; }
 #warn { display: grid; gap: 6px; margin-top: 10px; }

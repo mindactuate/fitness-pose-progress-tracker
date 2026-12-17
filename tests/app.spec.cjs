@@ -439,6 +439,10 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
     await store.reload();
   }, REAL_PAIRS.ruecken);
 
+  // „Ausrichten nach“ gibt es nur im Editor
+  await expect(page.locator('#use')).toBeHidden();
+  await page.locator('#openEd').click();
+  await expect(page.locator('#use')).toBeVisible();
   await page.locator('#use [data-k=lh]').check();
   await expect(page.locator('#warn')).toContainText('Hüfte passt nicht zu den Schultern, nicht benutzt');
   await expect(page.locator('#tx')).toContainText('ausgerichtet über Schultern.');
@@ -446,8 +450,6 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
   await expect(page.locator('#use')).toContainText('Merkpunkte');
   await expect(page.locator('#use')).not.toContainText('Brustwarzen');
   await expect(page.locator('#warn')).toContainText('genauer wird es mit zwei Merkpunkten');
-
-  await page.locator('#openEd').click();
   await expect(page.locator('#edWhy')).toBeVisible();
   await expect(page.locator('#edWhy')).toContainText('Hüfte passt nicht zu den Schultern');
   await expect(page.locator('#edHint')).toContainText('Grün: Hüfte');
@@ -484,14 +486,16 @@ test('Punkte im Editor verschieben ändert den Bildausschnitt nicht', async ({ p
       const ref = store.state.entries.filter((e) => e.pose === 'Vorne 2').sort((a, b) => a.date.localeCompare(b.date)).at(-1);
       return { T: align.frameOf(ref).T, lh: ref.pts.lh, ls: ref.pts.ls, W: ref.W, moved: ref.moved || null };
     });
-  await page.locator('#use [data-k=lh]').check(); // Hüftpunkte im Editor zeigen
-  const before = await frame();
-
-  // Referenz im Editor öffnen und die linke Hüfte auf Brusthöhe ziehen (wie „Hüfte auf die Brustwarzen“)
+  // Referenz im Editor öffnen, Hüftpunkte zeigen und die linke Hüfte auf Brusthöhe ziehen (wie „Hüfte auf die Brustwarzen“)
   await page.locator('#openEd').click();
+  await page.locator('#use [data-k=lh]').check();
+  const before = await frame();
   await page.locator('#edSel').selectOption({ index: 1 });
   await expect.poll(() => canvasHasContent(page, '#ed')).toBe(true);
-  const box = await page.locator('#ed').boundingBox();
+  // Hüfte in die Mitte des Fensters scrollen (der Editor kann höher sein als das Fenster)
+  let box = await page.locator('#ed').boundingBox();
+  await page.evaluate((y) => window.scrollBy(0, y - innerHeight / 2), box.y + before.lh[1] * (box.width / before.W));
+  box = await page.locator('#ed').boundingBox();
   const sc = box.width / before.W;
   const from = [box.x + before.lh[0] * sc, box.y + before.lh[1] * sc];
   const toY = box.y + (before.ls[1] + (before.lh[1] - before.ls[1]) * 0.3) * sc;
@@ -529,6 +533,7 @@ test('rote Hilfslinien nur an den Punkten, nach denen ausgerichtet wird', async 
   await saveSelection(page);
   // Testbild ohne Person: Schultern und geschätzter Bauchnabel
   await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls navel');
+  await page.locator('#openEd').click();
   await page.locator('#use [data-k=navel]').uncheck();
   await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls');
   await page.locator('#use [data-k=navel]').check();
@@ -549,6 +554,87 @@ test('rote Hilfslinien nur an den Punkten, nach denen ausgerichtet wird', async 
   await expect(page.locator('#out')).toHaveAttribute('data-lines', 'nl');
   await page.locator('#lines').uncheck();
   await expect(page.locator('#out')).toHaveAttribute('data-lines', '');
+});
+
+test('synchroner Zoom: Doppelklick vergrößert alle Bilder, ziehen verschiebt, „Ganzes Bild“ setzt zurück', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Vorne Z', '#557799');
+  await page.locator('#date').fill('2025-12-08');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  await page.setInputFiles('#file', { name: 'b.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#995577') });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  await page.locator('#extraRows [data-xi="0"]').fill('Vorne Z');
+  await page.locator('#extraRows [data-xadd="0"]').click();
+  await page.locator('#date').fill('2025-12-14');
+  await saveSelection(page);
+
+  const out = page.locator('#out');
+  await expect(out).toHaveAttribute('data-zoom', '1.00');
+  await expect(page.locator('#zoomReset')).toBeHidden();
+  const before = await out.getAttribute('data-center');
+  await out.scrollIntoViewIfNeeded();
+  const box = await out.boundingBox();
+  // Doppelklick auf eine Stelle im linken Bild: diese Stelle wird zur Bildmitte hin vergrößert
+  await out.dblclick({ position: { x: box.width * 0.2, y: box.height * 0.3 } });
+  await expect(out).toHaveAttribute('data-zoom', '2.50');
+  await expect(page.locator('#zoomReset')).toBeVisible();
+  const zoomed = await out.getAttribute('data-center');
+  expect(zoomed).not.toBe(before);
+
+  // Ziehen verschiebt den Ausschnitt (in allen Bildern zugleich, ein gemeinsamer Bezugsrahmen)
+  const nb = await out.boundingBox(); // Playwright scrollt beim Doppelklick, Lage neu messen
+  const cx = nb.x + nb.width * 0.5, cy = nb.y + nb.height * 0.5;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 40, cy + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => out.getAttribute('data-center')).not.toBe(zoomed);
+  const [x1, y1] = zoomed.split(',').map(Number);
+  const [x2, y2] = (await out.getAttribute('data-center')).split(',').map(Number);
+  expect(x2).toBeLessThan(x1); // nach rechts ziehen zeigt mehr von links
+  expect(y2).toBeLessThan(y1);
+  await expect(out).toHaveAttribute('data-zoom', '2.50');
+
+  await page.locator('#zoomReset').click();
+  await expect(out).toHaveAttribute('data-zoom', '1.00');
+  await expect(out).toHaveAttribute('data-center', before);
+  await expect(page.locator('#zoomReset')).toBeHidden();
+
+  // Noch einmal vergrößern, dann setzt ein zweiter Doppelklick zurück
+  await out.dblclick({ position: { x: box.width * 0.5, y: box.height * 0.5 } });
+  await expect(out).toHaveAttribute('data-zoom', '2.50');
+  await out.dblclick({ position: { x: box.width * 0.5, y: box.height * 0.5 } });
+  await expect(out).toHaveAttribute('data-zoom', '1.00');
+
+  // Auf dem Handy: zweimal kurz tippen vergrößert, nochmal zweimal tippen zeigt wieder alles
+  if (test.info().project.name === 'mobile') {
+    const tb = await out.boundingBox();
+    const tx = tb.x + tb.width * 0.3, ty = tb.y + tb.height * 0.4;
+    await page.touchscreen.tap(tx, ty);
+    await page.touchscreen.tap(tx, ty);
+    await expect(out).toHaveAttribute('data-zoom', '2.50');
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(tx, ty);
+    await page.touchscreen.tap(tx, ty);
+    await expect(out).toHaveAttribute('data-zoom', '1.00');
+
+    // Mit zwei Fingern auseinanderziehen: erst vergrößert per Doppeltippen, dann weiter aufziehen
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(tx, ty);
+    await page.touchscreen.tap(tx, ty);
+    await expect(out).toHaveAttribute('data-zoom', '2.50');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, d) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: tx - d, y: ty, id: 1 }, { x: tx + d, y: ty, id: 2 }],
+      });
+    await touch('touchStart', 20);
+    for (const d of [30, 40, 50]) await touch('touchMove', d);
+    await touch('touchEnd', 0);
+    await expect.poll(async () => +(await out.getAttribute('data-zoom'))).toBeGreaterThan(5);
+  }
 });
 
 test('Rücken: Merkpunkte setzen, im anderen Bild vorschlagen und bestätigen', async ({ page }) => {
