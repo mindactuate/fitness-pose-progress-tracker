@@ -4,6 +4,9 @@ import { $, status, esc, fmtDate, fmtNum } from './util.js';
 import { state, loadImage, putEntry, deleteEntry, reload, entriesOf } from './store.js';
 import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointHelp, groupOf, groupsFor, ordered } from './align.js';
 import { snapToSpot } from './skin.js';
+import { pointsOf } from './frames.js';
+import { guessPoints } from './detect.js';
+import { POINTS_VERSION } from './upgrade.js';
 import { selectedEntries, renderOptions, droppedText } from './compare.js';
 import { on, emit } from './events.js';
 
@@ -81,6 +84,28 @@ async function placeMarks() {
     await save();
   }
   for (const K of KEYS) if (groupOf(K.k) === 'm1') K.on = true;
+  redrawCompare();
+}
+
+/**
+ * Alle Punkte dieses Bildes neu erkennen, wie beim Speichern: Selbst gesetzte Punkte und
+ * Merkpunkte fallen weg, der Bildausschnitt richtet sich wieder nach den erkannten Punkten.
+ */
+async function resetPoints() {
+  if (!entry || !image) return;
+  status('Erkenne die Punkte neu …');
+  const found = await pointsOf(image);
+  const W = entry.W || image.naturalWidth, H = entry.H || image.naturalHeight;
+  const sx = W / image.naturalWidth, sy = H / image.naturalHeight;
+  entry.pts = found ? Object.fromEntries(Object.entries(found.pts).map(([k, [x, y]]) => [k, [x * sx, y * sy]])) : guessPoints(W, H);
+  entry.pv = found ? found.pv : {};
+  if (found) entry.view = found.view;
+  entry.ptsV = POINTS_VERSION;
+  delete entry.moved;
+  delete entry.frameT;
+  await save();
+  status(found ? 'Punkte zurückgesetzt.' : 'Punkte zurückgesetzt. Keine Person erkannt, bitte von Hand setzen.');
+  drawPoints();
   redrawCompare();
 }
 
@@ -289,6 +314,7 @@ export function initEditor() {
   });
   $('edDone').addEventListener('click', () => ($('edS').hidden = true));
   $('edMarks').addEventListener('click', placeMarks);
+  $('edResetPts').addEventListener('click', resetPoints);
   $('edDel').addEventListener('click', () => ($('delAsk').hidden = false));
   $('delNo').addEventListener('click', () => ($('delAsk').hidden = true));
   $('delYes').addEventListener('click', async () => {
