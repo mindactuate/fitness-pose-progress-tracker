@@ -1,0 +1,294 @@
+// Video oder Foto auswerten und Vorschläge je Pose erzeugen.
+//
+// Ablauf beim Video:
+//  1. Abtasten: alle 0,25–0,4 s ein Bild, Körperpunkte erkennen, Fingerabdruck und Schärfe merken
+//  2. Gehaltene Abschnitte finden (Fingerabdruck ändert sich kaum, mindestens 4 Bilder ≈ 1 s)
+//  3. Vorschläge je Pose: mit gespeicherten Beispielen die ähnlichsten, ruhigsten Bilder;
+//     ohne Beispiele grobe Regeln auf den gehaltenen Abschnitten
+//  4. Bilder in voller Auflösung holen (jeweils das schärfste der benachbarten Videobilder)
+
+import { $, status, isoDay, drawScaled, makeCanvas, prefersReducedMotion } from './util.js';
+import { detect, descriptor, distance, distanceToExamples, ruleGuess, sharpness, isReady, resetTracking } from './detect.js';
+import { video, seek, openVideo, releaseVideo, readVideoMeta, placeVideo, slowSeeking } from './video.js';
+import { state, examplesOf } from './store.js';
+import { session, resetSession, pickOf } from './session.js';
+import { candidateFrom, captureFrame } from './frames.js';
+import { showReview } from './review.js';
+
+/** Schwellen der Auswertung (Abstände in Rumpflängen, siehe detect.js) */
+const STILL = 0.08; // Bild-zu-Bild-Abstand, ab dem eine Pose als „gehalten“ gilt
+const MIN_HELD_SAMPLES = 4; // ≈ 1 s
+const MERGE_DIST = 0.12; // benachbarte Abschnitte mit ähnlicher Pose zusammenlegen …
+const MERGE_GAP = 1.6; // … wenn höchstens so viele Sekunden dazwischen liegen
+const MATCH = 0.6; // höchstens so weit von einem Beispiel entfernt, um als Treffer zu gelten
+const SURE = 0.4; // darunter wird ein Treffer vorausgewählt
+const EXTRA_DIST = 0.45; // gehaltene Pose, die weiter als das von allen Posen weg ist → „weitere Pose“
+const MAX_SUGGESTIONS = 3;
+const SAMPLE_W = 480;
+
+/** Video oder Foto verarbeiten. */
+export async function handleFile(file) {
+  if (session.scanning) return;
+  $('res').hidden = true;
+  $('fine').hidden = true;
+  resetSession();
+  try {
+    if (/^video\//.test(file.type) || /\.(mov|mp4|m4v)$/i.test(file.name)) await scanVideo(file);
+    else await addPhoto(file);
+  } catch (err) {
+    status('Fehler beim Lesen: ' + (err?.message || err), true);
+    session.scanning = false;
+  }
+}
+
+// ---------- Foto
+
+async function addPhoto(file) {
+  releaseVideo();
+  const im = new Image();
+  const url = URL.createObjectURL(file);
+  try {
+    await new Promise((resolve, reject) => {
+      im.onload = resolve;
+      im.onerror = reject;
+      im.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  $('date').value = isoDay(new Date(file.lastModified));
+  session.lens = '';
+  const c = await candidateFrom(im);
+  session.source = { duration: 0, file, image: true };
+  for (const p of state.poses) pickOf(p);
+
+  // Der ähnlichsten Pose zuordnen; ohne Beispiele nach groben Regeln
+  let best = null;
+  if (c.d) {
+    for (const p of state.poses) {
+      const ex = examplesOf(p);
+      const d = ex.length ? distanceToExamples(c.d, ex) : Infinity;
+      if (d < (best?.d ?? Infinity)) best = { p, d };
+    }
+  }
+  if (!best && c.lm) {
+    const guess = ruleGuess(c.lm);
+    if (state.poses.includes(guess)) best = { p: guess, d: 0.3, rule: true };
+  }
+  if (best && best.d < MATCH) {
+    c.score = best.d;
+    c.rule = !!best.rule;
+    const P = pickOf(best.p);
+    P.cands.push(c);
+    P.sel = 0;
+  } else {
+    session.extras.push({ c });
+  }
+  showReview();
+  status('Foto geladen.');
+}
+
+// ---------- Video
+
+function showProgress(fraction, text) {
+  if (fraction != null) $('bar').style.width = fraction * 100 + '%';
+  if (text != null) $('scanTx').textContent = text;
+}
+
+async function scanVideo(file) {
+  session.scanning = true;
+  $('scan').hidden = false;
+  showProgress(0, '');
+  status('Lese Video …');
+
+  // Aufnahmedatum und Objektiv aus den Metadaten (iPhone), sonst Dateidatum
+  const meta = await readVideoMeta(file);
+  const created = meta['com.apple.quicktime.creationdate'];
+  session.lens = meta['com.apple.quicktime.camera.lens_model'] || '';
+  const d = created ? new Date(created.replace(/([+-]\d\d)(\d\d)$/, '$1:$2')) : new Date(file.lastModified);
+  $('date').value = isNaN(d) ? isoDay(new Date(file.lastModified)) : isoDay(d);
+  $('meta').textContent = `${file.name} · ${(file.size / 1e6).toFixed(0)} MB · Aufnahme ${
+    isNaN(d) ? 'unbekannt' : d.toLocaleString('de-DE')
+  }${session.lens ? ' · ' + session.lens : ''}`;
+
+  placeVideo('scan');
+  status('Bereite Video vor …');
+  const opened = await openVideo(file, (s) => showProgress(null, `Video wird geöffnet … ${s} s`));
+  if (!opened.ok) {
+    status('Das Video ließ sich im Browser nicht öffnen.', true);
+    showProgress(null, opened.message);
+    session.scanning = false;
+    return;
+  }
+  const duration = video.duration;
+  session.source = { duration, file };
+  $('fineR').max = duration;
+
+  if (!isReady()) {
+    status('Ohne Posenerkennung: wähle die Bilder mit „Selbst wählen“.', true);
+    for (const p of state.poses) pickOf(p);
+    session.scanning = false;
+    showReview();
+    return;
+  }
+
+  const samples = await sampleVideo(duration);
+  const held = findHeldPoses(samples);
+  const plan = suggestionsPerPose(samples, held);
+  const extras = unmatchedHeldPoses(held, plan);
+  await captureSuggestions(plan, extras, duration);
+
+  const found = [...session.picks.values()].filter((x) => x.cands.length).length;
+  showProgress(1, `${held.length} gehaltene Posen erkannt · Vorschläge für ${found} gespeicherte Pose${
+    found == 1 ? '' : 'n'
+  } · ${session.extras.length} weitere`);
+  status('Fertig. Prüfe die Vorschläge.');
+  session.scanning = false;
+  showReview();
+  $('res').scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
+/** 1. Video abtasten (80 % des Fortschrittsbalkens). */
+async function sampleVideo(duration) {
+  resetTracking();
+  const samples = [];
+  const step = duration > 90 ? 0.4 : duration > 45 ? 0.3 : 0.25;
+  const t0 = performance.now();
+  const canvas = makeCanvas(1, 1);
+  for (let t = 0.05; t < duration; t += step) {
+    await seek(t);
+    const c = drawScaled(video, SAMPLE_W, canvas);
+    let lm = null;
+    try {
+      lm = await detect(c);
+    } catch {}
+    samples.push({ t, lm, d: lm ? descriptor(lm) : null, sharp: sharpness(c) });
+
+    const p = Math.min(1, t / duration);
+    const elapsed = (performance.now() - t0) / 1000;
+    const rest = p > 0.03 ? Math.round(elapsed / p - elapsed) : null;
+    showProgress(
+      p * 0.8,
+      `Analysiere … ${Math.round(p * 100)} %` +
+        (rest != null ? ` · noch etwa ${rest < 60 ? rest + ' s' : Math.round(rest / 60) + ' min'}` : '') +
+        (slowSeeking() ? ' · das Springen im Video ist hier langsam' : ''),
+    );
+  }
+  // Bewegung je Bild: Abstand zum ähnlicheren Nachbarn (1 = unbekannt)
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    const m = [samples[i - 1], samples[i + 1]].filter((x) => x?.d && s.d).map((x) => distance(x.d, s.d));
+    s.motion = m.length ? Math.min(...m) : 1;
+  }
+  return samples;
+}
+
+const meanDescriptor = (list) => list[0].d.map((_, k) => list.reduce((x, s) => x + s.d[k], 0) / list.length);
+
+/** 2. Gehaltene Abschnitte: [{samples, mean, best}] */
+function findHeldPoses(samples) {
+  const runs = [];
+  let cur = null;
+  for (let i = 1; i < samples.length; i++) {
+    const s = samples[i], prev = samples[i - 1];
+    if (s.d && prev.d && distance(s.d, prev.d) < STILL) {
+      if (!cur) {
+        cur = [prev];
+        runs.push(cur);
+      }
+      cur.push(s);
+    } else cur = null;
+  }
+  // Kurz unterbrochene Abschnitte derselben Pose zusammenlegen
+  const held = [];
+  for (const run of runs.filter((r) => r.length >= MIN_HELD_SAMPLES)) {
+    const last = held.at(-1);
+    if (last && distance(last.mean, meanDescriptor(run)) < MERGE_DIST && run[0].t - last.samples.at(-1).t < MERGE_GAP) {
+      last.samples.push(...run);
+      last.mean = meanDescriptor(last.samples);
+    } else held.push({ samples: run, mean: meanDescriptor(run) });
+  }
+  // Bestes Bild je Abschnitt: aus dem Kern (ohne Ein- und Ausschwingen) die typischere
+  // Hälfte, davon das schärfste
+  for (const h of held) {
+    const a = h.samples;
+    const cut = Math.max(1, Math.floor(a.length * 0.2));
+    const core = a.length > 4 ? a.slice(cut, -cut) : a;
+    const typical = core
+      .slice()
+      .sort((x, y) => distance(x.d, h.mean) - distance(y.d, h.mean))
+      .slice(0, Math.max(1, Math.ceil(core.length / 2)));
+    h.best = typical.sort((x, y) => y.sharp - x.sharp)[0];
+  }
+  return held;
+}
+
+/** 3. Bis zu drei Vorschläge je Pose: [{pose, list: [{s, pd, score, rule}]}] */
+function suggestionsPerPose(samples, held) {
+  const withPose = samples.filter((s) => s.d);
+  return state.poses.map((pose) => {
+    const ex = examplesOf(pose);
+    let list = [];
+    if (ex.length) {
+      // Ähnlichkeit zu den Beispielen, ruhige Bilder bevorzugt; Vorschläge mindestens 1,2 s auseinander
+      const scored = [];
+      for (const s of withPose) {
+        const pd = distanceToExamples(s.d, ex);
+        if (pd < MATCH) scored.push({ s, pd, score: pd + 0.6 * s.motion });
+      }
+      scored.sort((a, b) => a.score - b.score);
+      for (const x of scored) {
+        if (list.length >= MAX_SUGGESTIONS) break;
+        if (list.every((y) => Math.abs(y.s.t - x.s.t) > 1.2)) list.push(x);
+      }
+    } else {
+      list = held
+        .filter((h) => h.best.lm && ruleGuess(h.best.lm) === pose)
+        .sort((a, b) => b.samples.length - a.samples.length)
+        .slice(0, MAX_SUGGESTIONS)
+        .map((h) => ({ s: h.best, pd: 0.3, score: 0.3, rule: true }));
+    }
+    return { pose, list };
+  });
+}
+
+/** Gehaltene Posen, die zu keiner gespeicherten passen und nicht schon vorgeschlagen sind. */
+function unmatchedHeldPoses(held, plan) {
+  const withExamples = state.poses.filter((p) => examplesOf(p).length);
+  const used = plan.flatMap((x) => x.list.map((y) => y.s.t));
+  return held.filter((h) => {
+    const nearest = withExamples.length ? Math.min(...withExamples.map((p) => distanceToExamples(h.best.d, examplesOf(p)))) : 1;
+    return nearest > EXTRA_DIST && used.every((t) => Math.abs(t - h.best.t) > 1.0);
+  });
+}
+
+/** 4. Bilder in voller Auflösung holen und Vorauswahl treffen (restliche 20 % des Balkens). */
+async function captureSuggestions(plan, extras, duration) {
+  const total = plan.reduce((n, x) => n + x.list.length, 0) + extras.length;
+  let done = 0;
+  const cache = new Map(); // gleiche Stelle nicht zweimal holen
+  const capture = async (t) => {
+    const key = Math.round(t * 4);
+    if (!cache.has(key)) cache.set(key, await captureFrame(t, duration, true));
+    done++;
+    showProgress(0.8 + (0.2 * done) / Math.max(1, total), `Hole die besten Bilder … ${done} von ${total}`);
+    return cache.get(key);
+  };
+
+  for (const { pose, list } of plan) {
+    const cands = [];
+    for (const x of list) cands.push({ ...(await capture(x.s.t)), score: x.pd, rule: !!x.rule });
+    const sure = cands.length && (cands[0].rule || cands[0].score < SURE);
+    session.picks.set(pose, { cands, sel: sure ? 0 : -1 });
+  }
+
+  // Dasselbe Videobild nicht für zwei Posen vorauswählen: die ähnlichste Pose bekommt es
+  const taken = [];
+  const withCands = [...session.picks.values()].filter((P) => P.cands.length).sort((a, b) => a.cands[0].score - b.cands[0].score);
+  for (const P of withCands) {
+    P.sel = P.cands.findIndex((c) => (c.rule || c.score < SURE) && taken.every((t) => Math.abs(t - c.t) > 0.5));
+    if (P.sel >= 0) taken.push(P.cands[P.sel].t);
+  }
+
+  for (const h of extras) session.extras.push({ c: await capture(h.best.t) });
+}

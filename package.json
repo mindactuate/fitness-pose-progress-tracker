@@ -5,10 +5,10 @@
   "scripts": {
     "start": "python3 -m http.server 8000 --directory app",
     "build": "rm -rf _site && mkdir _site && cp -r app/. _site/ && rm -f _site/README.md && touch _site/.nojekyll",
-    "test": "node tests/smoke.cjs",
-    "test:site": "npm run build && SITE_DIR=_site node tests/smoke.cjs"
+    "test": "playwright test",
+    "test:site": "npm run build && SITE_DIR=_site playwright test"
   },
   "devDependencies": {
-    "playwright": "1.66.0"
+    "@playwright/test": "1.63.0"
   }
 }

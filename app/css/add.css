@@ -1,0 +1,107 @@
+/* Ansicht „Hinzufügen“: Video laden/aufnehmen, Scan, Vorschläge prüfen, Bild selbst wählen */
+
+.addgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.drop.cam {
+  border-style: solid;
+  border-color: var(--red);
+  cursor: pointer;
+  background: var(--panel);
+  color: var(--ink);
+  font: 600 16px Inter, sans-serif;
+}
+
+/* Fortschrittsbalken */
+.prog { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.prog i { display: block; height: 100%; width: 0; background: var(--red); }
+
+/* Das Video-Element wird zwischen Scan- und Auswahlbereich verschoben */
+#vid { width: 100%; background: #000; border-radius: 10px; display: block; max-height: 34vh; }
+#vslot #vid { max-height: 58vh; }
+/* Parkplatz, solange das Video nirgends gezeigt wird (muss für iOS im Dokument bleiben) */
+#vhold { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; overflow: hidden; pointer-events: none; }
+
+/* Kamera-Aufnahme */
+.stage { position: relative; margin: 0 auto; background: #000; border-radius: 10px; overflow: hidden; max-width: 100%; }
+.stage video, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.stage.mirror video, .stage.mirror img { transform: scaleX(-1); }
+.stage img { pointer-events: none; }
+#camCount {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 700 min(30vw, 160px)/1 "Inter Tight", Inter, sans-serif;
+  color: #fff;
+  text-shadow: 0 2px 16px #000;
+  pointer-events: none;
+}
+#camRec {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: var(--red);
+  color: #fff;
+  font: 700 14px Inter, sans-serif;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-variant-numeric: tabular-nums;
+}
+#camFit {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  text-align: center;
+  font: 600 14px Inter, sans-serif;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, .6);
+  color: #fff;
+}
+#camFit.ok { background: rgba(22, 160, 106, .85); }
+
+/* Vorschläge je Pose */
+#sum { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-weight: 600; margin: 8px 0; }
+.prow2 { border-top: 1px solid var(--line); padding: 12px 0; }
+.prow2 h3 { font-size: 19px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prow2 h3 small { font: 500 13px Inter; color: var(--mute); }
+.prow2.check { border-left: 4px solid var(--amber); padding-left: 10px; }
+.prow2.slim { padding: 8px 0; }
+.prow2.slim h3 { font-size: 16px; }
+.prow2.slim button { min-height: 36px; font-size: 14px; }
+.prow2 .scroll { margin-top: 8px; }
+.refimg { width: 34px; height: 60px; object-fit: cover; border-radius: 5px; background: #000; }
+.badge {
+  font: 600 12px/1 Inter, sans-serif;
+  padding: 5px 8px;
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--mute);
+  white-space: nowrap;
+}
+.badge.ok { background: var(--green); color: #fff; }
+.badge.check { background: var(--amber); color: #111; }
+
+/* Gehaltene Posen ohne Zuordnung */
+.tile.extra { width: 150px; cursor: default; }
+.tile.extra input, .tile.extra button { min-height: 40px; padding: 0 8px; }
+
+/* Speichern-Leiste bleibt am unteren Rand sichtbar */
+.savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  margin: 0 -16px -16px;
+  padding: 10px 16px;
+  border-radius: 0 0 14px 14px;
+}
+.savebar .row { margin: 0; }
+#saveMsg { font-weight: 600; }
+
+/* Bild selbst wählen */
+#fineName { flex: 1 1 220px; }
+#fine .rng { margin-top: 8px; }
+.stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#fineT { font: 600 15px Inter; font-variant-numeric: tabular-nums; }

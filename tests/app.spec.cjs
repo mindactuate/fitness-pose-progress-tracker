@@ -1,0 +1,154 @@
+// Ende-zu-Ende-Tests der App, ohne echte Person im Bild.
+// Sie decken alle Abläufe ab: Laden, Foto übernehmen, Vergleichen, Editor,
+// Posen verwalten, Sicherung, Speicherung über Neuladen, Aufnahme mit Kamera.
+const { test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent } = require('./fixtures.cjs');
+
+test('lädt ohne Fehler, ohne Drittanbieter und mit eigenen Schriften', async ({ page }) => {
+  await openApp(page);
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return Object.fromEntries([...document.fonts].map((f) => [f.family.replace(/"/g, ''), f.status]));
+  });
+  expect(fonts['Inter']).toBe('loaded');
+  expect(fonts['Inter Tight']).toBe('loaded');
+  // Stylesheets greifen (z. B. falscher MIME-Typ würde sie stillschweigend verwerfen)
+  expect(await page.$eval('nav', (n) => getComputedStyle(n).position)).toBe('sticky');
+  expect(await page.$eval('#v-add .card', (c) => getComputedStyle(c).borderRadius)).toBe('14px');
+});
+
+test('Posenerkennung lädt das Modell beim ersten Bild', async ({ page }) => {
+  const loaded = [];
+  page.on('requestfinished', (r) => loaded.push(new URL(r.url()).pathname));
+  await openApp(page);
+  await page.setInputFiles('#file', { name: 'a.png', mimeType: 'image/png', buffer: await syntheticPng(page) });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  expect(loaded.some((p) => p.endsWith('/pose_landmark_full.tflite'))).toBe(true);
+});
+
+test('Foto als neue Pose speichern, vergleichen, ausrichten und löschen', async ({ page }) => {
+  await openApp(page);
+
+  // Zwei Termine derselben neuen Pose anlegen
+  await addPhotoAsNewPose(page, 'Testpose', '#557799');
+  await page.locator('#date').fill('2026-01-10');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  await page.setInputFiles('#file', { name: 'b.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#995577') });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  // Die Pose existiert schon: Bild über die Extra-Zeile derselben Pose zuordnen
+  await page.locator('#extraRows [data-xi="0"]').fill('Testpose');
+  await page.locator('#extraRows [data-xadd="0"]').click();
+  await page.locator('#date').fill('2026-03-20');
+  await saveSelection(page);
+
+  // Vergleichen: Tab mit 2 Bildern, beide ausgewählt, Canvas gezeichnet
+  await expect(page.locator('#poseTabs button.on')).toHaveText('Testpose (2)');
+  await expect(page.locator('#strip .tile')).toHaveCount(2);
+  await expect(page.locator('#strip .tile.sel')).toHaveCount(2);
+  await expect.poll(() => canvasHasContent(page, '#out')).toBe(true);
+  const sideW = await page.$eval('#out', (c) => c.width);
+
+  for (const m of ['wipe', 'blend', 'time', 'side']) {
+    await page.locator(`[data-m=${m}]`).click();
+    await expect(page.locator(`[data-m=${m}]`)).toHaveClass(/on/);
+    await expect.poll(() => canvasHasContent(page, '#out')).toBe(true);
+  }
+  await expect.poll(() => page.$eval('#out', (c) => c.width)).toBe(sideW);
+  await expect(page.locator('#tx')).not.toBeEmpty();
+
+  // Als PNG sichern: Download oder Bild zum Gedrückthalten
+  const dl = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await page.locator('#savePng').click();
+  const d = await dl;
+  if (d) expect(d.suggestedFilename()).toMatch(/\.png$/);
+  else await expect(page.locator('#shot')).toBeVisible();
+
+  // Editor: Feinkorrektur einstellen und zurücksetzen
+  await page.locator('#openEd').click();
+  await expect(page.locator('#edS')).toBeVisible();
+  await expect.poll(() => canvasHasContent(page, '#ed')).toBe(true);
+  await page.locator('#aS').fill('110');
+  await expect(page.locator('#aSv')).toHaveText('110,0 %');
+  await page.locator('#aReset').click();
+  await expect(page.locator('#aSv')).toHaveText('100,0 %');
+  await page.locator('#edDone').click();
+  await expect(page.locator('#edS')).toBeHidden();
+
+  // Ein Bild löschen
+  await page.locator('#openEd').click();
+  await page.locator('#edDel').click();
+  await page.locator('#delYes').click();
+  await expect(page.locator('#st')).toHaveText('Bild gelöscht.');
+  await expect(page.locator('#poseTabs button.on')).toHaveText('Testpose (1)');
+});
+
+test('Posen verwalten, Sicherung speichern und in leerem Browser wiederherstellen', async ({ page, browser }, info) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Lat-Spread', '#336655');
+  await saveSelection(page);
+
+  await page.locator('[data-v=data]').click();
+  await expect(page.locator('#storeTx')).toContainText('1 Bilder gespeichert');
+
+  // Umbenennen
+  const row = page.locator('#plist input[type=text]').nth(4);
+  await expect(row).toHaveValue('Lat-Spread');
+  await row.fill('Lat-Spread vorne');
+  await row.dispatchEvent('change');
+  await expect(page.locator('#plist input[type=text]').nth(4)).toHaveValue('Lat-Spread vorne');
+
+  // Neue leere Pose hinzufügen
+  await page.locator('#newPose').fill('Bauch');
+  await page.locator('#addPose').click();
+  await expect(page.locator('#plist input[type=text]')).toHaveCount(6);
+
+  // Leere Pose löschen
+  await page.locator('#plist [data-del="5"]').click();
+  await page.locator('#plist [data-yes="5"]').click();
+  await expect(page.locator('#plist input[type=text]')).toHaveCount(5);
+
+  // Sicherung speichern
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#backup').click()]);
+  expect(download.suggestedFilename()).toMatch(/^Koerper-Verlauf-Sicherung-.*\.json$/);
+  const file = info.outputPath('backup.json');
+  await download.saveAs(file);
+
+  // In einem frischen Browser-Profil wiederherstellen
+  const ctx = await browser.newContext();
+  const fresh = await ctx.newPage();
+  await openApp(fresh);
+  await fresh.setInputFiles('#restore', file);
+  await expect(fresh.locator('#st')).toHaveText('1 Bilder aus der Sicherung geladen.');
+  await fresh.locator('[data-v=cmp]').click();
+  await expect(fresh.locator('#poseTabs button.on')).toHaveText('Lat-Spread vorne (1)');
+  await expect.poll(() => canvasHasContent(fresh, '#out')).toBe(true);
+  await ctx.close();
+});
+
+test('gespeicherte Bilder bleiben nach dem Neuladen erhalten', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Seite links', '#775533');
+  await saveSelection(page);
+  await page.reload();
+  await expect(page.locator('#st')).toHaveText('Bereit.', { timeout: 60_000 });
+  await page.locator('[data-v=cmp]').click();
+  await expect(page.locator('#poseTabs button.on')).toHaveText('Seite links (1)');
+});
+
+test('Aufnahme in der App mit Kamera wird gescannt und gibt die Kamera frei', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#camS')).toBeVisible();
+  await expect(page.locator('#camFit')).toBeVisible();
+  await expect(page.locator('#camFit')).toHaveText('Keine Person erkannt');
+  await page.locator('#camDelay').selectOption('0');
+  await page.locator('#camRecBtn').click();
+  await expect(page.locator('#camRec')).toBeVisible();
+  await page.waitForTimeout(2500);
+  await page.locator('#camRecBtn').click();
+  await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 90_000 });
+  await expect(page.locator('#meta')).toContainText('Aufnahme-');
+  await expect(page.locator('#camS')).toBeHidden();
+  expect(await page.$eval('#cam', (v) => v.srcObject)).toBeNull();
+  await expect(page.locator('#res')).toBeVisible();
+});

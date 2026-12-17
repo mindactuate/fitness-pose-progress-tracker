@@ -1,0 +1,53 @@
+// Einzelbilder aus Video oder Foto übernehmen: in voller Auflösung als JPEG,
+// mit Vorschaubild, Körperpunkten und Pose-Fingerabdruck.
+
+import { drawScaled, canvasToJpeg, makeCanvas } from './util.js';
+import { detect, descriptor, alignPoints, guessPoints, sharpness } from './detect.js';
+import { video, seek } from './video.js';
+import { THUMB_W } from './store.js';
+
+/** Bildgrößen: gespeichertes Bild, Erkennung, Schärfesuche */
+const FULL_W = 1440;
+const DETECT_W = 960;
+const SEARCH_W = 480;
+/** Abstand eines Videobildes bei der Schärfesuche (30 Bilder/s) */
+const FRAME = 1 / 30;
+
+const searchCanvas = makeCanvas(1, 1);
+const detectCanvas = makeCanvas(1, 1);
+
+/** Kandidat aus einem Bild-, Video- oder Canvas-Element. */
+export async function candidateFrom(src, t = null) {
+  const full = drawScaled(src, FULL_W);
+  const W = full.width, H = full.height;
+  let lm = null;
+  try {
+    lm = await detect(drawScaled(src, DETECT_W, detectCanvas));
+  } catch {}
+  const blob = await canvasToJpeg(full);
+  const thumb = drawScaled(full, THUMB_W).toDataURL('image/jpeg', 0.8);
+  full.width = full.height = 1; // Speicher sofort freigeben (iOS)
+  return { t, blob, thumb, W, H, lm, d: lm ? descriptor(lm) : null, pts: lm ? alignPoints(lm, W, H) : guessPoints(W, H) };
+}
+
+/**
+ * Bild an Sekunde `t` aus dem Video übernehmen. Mit `searchSharpest` wird unter den
+ * Videobildern ±2 um `t` das schärfste genommen.
+ */
+export async function captureFrame(t, duration, searchSharpest) {
+  let best = t;
+  if (searchSharpest) {
+    let bestSharp = -1;
+    for (const k of [-2, -1, 0, 1, 2]) {
+      const tt = Math.max(0, Math.min(duration - 0.01, t + k * FRAME));
+      await seek(tt);
+      const s = sharpness(drawScaled(video, SEARCH_W, searchCanvas));
+      if (s > bestSharp) {
+        bestSharp = s;
+        best = tt;
+      }
+    }
+  }
+  await seek(best);
+  return candidateFrom(video, best);
+}

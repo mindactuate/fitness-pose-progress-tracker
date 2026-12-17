@@ -1,0 +1,135 @@
+/* Grundlayout, Farben, Schriften und gemeinsame Bausteine */
+
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../fonts/inter-latin-wght.woff2) format("woff2-variations");
+}
+@font-face {
+  font-family: "Inter Tight";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../fonts/inter-tight-latin-wght.woff2) format("woff2-variations");
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#d5dbe0, #16191c);
+  --panel: light-dark(#fff, #22272b);
+  --ink: light-dark(#0b0c0d, #eef1f3);
+  --mute: light-dark(#4b545b, #9aa4ab);
+  --line: light-dark(#b7c0c7, #353c42);
+  --red: #e8251a;
+  --green: #16a06a;
+  --amber: #f0a500;
+  --blue: #1f7ae0;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 Inter, system-ui, sans-serif;
+  overflow-x: clip;
+}
+h1, h2, h3 {
+  font-family: "Inter Tight", Inter, sans-serif;
+  font-weight: 700;
+  line-height: 1.1;
+  margin: 0;
+}
+
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+
+/* Bedienelemente */
+button, select, input[type=date], input[type=text] {
+  font: 600 15px Inter, sans-serif;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+input[type=date], input[type=text], select { font-weight: 500; font-size: 16px; }
+button { cursor: pointer; }
+button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+button.go { background: var(--red); border-color: var(--red); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.hint { color: var(--mute); font-size: 14px; margin: 6px 0; }
+.card { background: var(--panel); border-radius: 14px; padding: 16px; margin-top: 16px; scroll-margin-top: 110px; }
+.card h2 { font-size: clamp(22px, 4vw, 30px); margin-bottom: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 10px 0; }
+.chk { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 500; }
+.chk input { width: 22px; height: 22px; accent-color: var(--red); }
+.rng { display: grid; gap: 2px; font-weight: 500; flex: 1 1 200px; }
+.rng input { width: 100%; accent-color: var(--red); height: 32px; }
+
+/* Waagerecht scrollende Bildleisten */
+.scroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; }
+.tile {
+  flex: none;
+  width: 112px;
+  scroll-snap-align: start;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  font: 500 12px/1.25 Inter, sans-serif;
+  min-height: 0;
+  cursor: pointer;
+}
+.tile img { width: 100%; aspect-ratio: 9/16; object-fit: cover; border-radius: 6px; background: #000; display: block; }
+.tile.sel { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+.tile.act {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-weight: 600;
+  font-size: 13px;
+  aspect-ratio: auto;
+  min-height: 120px;
+}
+
+/* Kopf, Navigation, Statuszeile, Fuß */
+header { padding: 24px 0 6px; }
+header h1 { font-size: clamp(32px, 6vw, 46px); }
+header p { margin: 6px 0 0; color: var(--mute); max-width: 64ch; }
+nav { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0; }
+#st { font-weight: 600; min-height: 1.5em; margin: 4px 0 0; }
+#st.err { color: var(--red); }
+footer.wrap { padding: 20px 16px 40px; }
+
+/* Dateiauswahl als große Fläche */
+.drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  text-align: center;
+  font-weight: 600;
+  padding: 14px;
+}
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop small { display: block; color: var(--mute); font-weight: 400; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

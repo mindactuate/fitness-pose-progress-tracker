@@ -1,0 +1,264 @@
+// Vorschläge prüfen, Bild selbst im Video wählen und die Auswahl speichern.
+
+import { $, status, esc, fmtSeconds, uid, plural, dataUrlToBlob } from './util.js';
+import { state, entriesOf, lastEntryOf, thumbUrl, putEntry, addPose, reload, blobToStored } from './store.js';
+import { session, resetSession, pickOf } from './session.js';
+import { video, seek, placeVideo, releaseVideo } from './video.js';
+import { captureFrame } from './frames.js';
+import { emit, on } from './events.js';
+import { show, whenShown } from './views.js';
+
+/** Schritt der Bild-Tasten (ein Videobild bei 60 Bildern/s) */
+const FRAME_STEP = 1 / 60;
+
+/**
+ * Status einer Pose im aktuellen Video:
+ *   ok    = Bild gewählt und sicher (gute Übereinstimmung, selbst gewählt oder angetippt)
+ *   check = bitte prüfen (nur grobe Regel ohne gespeicherte Beispiele, oder Vorschläge ohne Auswahl)
+ *   none  = nichts gefunden
+ */
+export function poseState(P) {
+  const c = P.cands[P.sel];
+  if (c) return c.custom || P.touched || (!c.rule && c.score < 0.4) ? 'ok' : 'check';
+  return P.cands.length && !P.touched ? 'check' : 'none';
+}
+
+const BADGE = {
+  ok: '<span class="badge ok">✓ sicher</span>',
+  check: '<span class="badge check">Bitte prüfen</span>',
+  none: '<span class="badge">Nicht gefunden</span>',
+};
+
+const candLabel = (c) =>
+  (c.t != null ? fmtSeconds(c.t) : 'Foto') +
+  (c.custom ? ' · selbst gewählt' : c.rule ? ' · Vorschlag' : ` · ${Math.round(Math.max(0, 1 - c.score / 0.6) * 100)} %`);
+
+function poseRow(p, counts) {
+  const P = pickOf(p);
+  const n = entriesOf(p).length, last = lastEntryOf(p), st = poseState(P);
+  counts[st]++;
+  const photo = session.source?.image;
+  const head =
+    `${last ? `<img class="refimg" src="${thumbUrl(last)}" alt="">` : ''}${esc(p)} ${BADGE[st]} ` +
+    `<small>${n ? plural(n, 'Bild', 'Bilder') + ' bisher' : 'noch leer'}</small>`;
+  if (!P.cands.length) {
+    return `<div class="prow2 slim" data-row="${esc(p)}"><h3>${head}${photo ? '' : ` <button data-own="${esc(p)}">Selbst wählen</button>`}</h3></div>`;
+  }
+  const tiles = P.cands
+    .map(
+      (c, i) =>
+        `<button class="tile${P.sel === i ? ' sel' : ''}" data-p="${esc(p)}" data-i="${i}" aria-pressed="${P.sel === i}">` +
+        `<img src="${c.thumb}" alt=""><span>${candLabel(c)}</span></button>`,
+    )
+    .join('');
+  return `<div class="prow2${st === 'check' ? ' check' : ''}" data-row="${esc(p)}"><h3>${head}</h3>
+    <div class="scroll">${tiles}${photo ? '' : `<button class="tile act" data-own="${esc(p)}">Selbst wählen</button>`}<button class="tile act${P.sel === -1 ? ' sel' : ''}" data-none="${esc(p)}">Nicht in diesem Video</button></div></div>`;
+}
+
+export function showReview() {
+  $('res').hidden = false;
+  const counts = { ok: 0, check: 0, none: 0 };
+  $('poseRows').innerHTML = state.poses.map((p) => poseRow(p, counts)).join('');
+
+  const n = selectedCount();
+  $('sum').innerHTML = [
+    `${plural(n, 'Pose', 'Posen')} ausgewählt`,
+    counts.check ? `<span class="badge check">${counts.check} bitte prüfen</span>` : '',
+    !counts.check && n ? '<span class="badge ok">alles klar, einfach speichern</span>' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  $('extraS').hidden = !session.extras.length;
+  $('extraRows').innerHTML = session.extras
+    .map(
+      (x, i) =>
+        `<div class="tile extra"><img src="${x.c.thumb}" alt=""><span>${x.c.t != null ? fmtSeconds(x.c.t) : 'Foto'}</span>` +
+        `<input type="text" data-xi="${i}" enterkeyhint="done" placeholder="Name" aria-label="Name der neuen Pose">` +
+        `<button data-xadd="${i}">Als neue Pose</button></div>`,
+    )
+    .join('');
+  $('addOwn').hidden = !!session.source?.image;
+  $('saveSel').textContent = n ? `Auswahl speichern (${plural(n, 'Pose', 'Posen')})` : 'Auswahl speichern';
+}
+
+const selectedCount = () => [...session.picks.values()].filter((x) => x.sel >= 0).length;
+
+const rowOf = (pose) => [...$('poseRows').querySelectorAll('[data-row]')].find((r) => r.dataset.row === pose);
+
+// ---------- Bild selbst im Video wählen
+
+let fineFor = null;
+
+function openFine(target) {
+  if (!session.source || session.source.image) return;
+  placeVideo('fine');
+  fineFor = target;
+  $('fine').hidden = false;
+  $('fineNameRow').hidden = !target.isNew;
+  $('fineName').value = '';
+  $('fineH').textContent = target.isNew ? 'Neue Pose im Video wählen' : `Bild wählen für „${target.pose}“`;
+  const P = target.pose && session.picks.get(target.pose), c = P?.cands[P.sel];
+  seek(c?.t != null ? c.t : video.currentTime || 0).then(updateFine);
+  $('fine').scrollIntoView({ block: 'start' });
+}
+
+function closeFine() {
+  $('fine').hidden = true;
+  fineFor = null;
+  placeVideo('scan');
+}
+
+function updateFine() {
+  const t = video.currentTime || 0;
+  $('fineT').textContent = fmtSeconds(t);
+  $('fineR').value = t;
+}
+
+async function takeFine() {
+  if (!fineFor) return;
+  let name = fineFor.pose;
+  if (fineFor.isNew) {
+    name = $('fineName').value.trim();
+    if (!name) {
+      $('fineName').focus();
+      status('Gib der neuen Pose einen Namen.', true);
+      return;
+    }
+    await addPose(name);
+  }
+  $('fineTake').disabled = true;
+  status('Übernehme Bild …');
+  const c = await captureFrame(video.currentTime, session.source.duration, false);
+  c.custom = true;
+  c.score = 0;
+  const P = pickOf(name);
+  P.cands.unshift(c);
+  P.sel = 0;
+  $('fineTake').disabled = false;
+  closeFine();
+  showReview();
+  status(`Bild für „${name}“ übernommen.`);
+  rowOf(name)?.scrollIntoView({ block: 'center' });
+}
+
+// ---------- Speichern
+
+async function saveSelection() {
+  const msg = (t, isError) => {
+    $('saveMsg').textContent = t;
+    status(t, isError);
+  };
+  const take = [...session.picks.entries()].filter(([, P]) => P.sel >= 0).map(([p, P]) => [p, P.cands[P.sel]]);
+  if (!take.length) {
+    msg('Wähle zuerst bei mindestens einer Pose ein Bild.', true);
+    return;
+  }
+  $('saveSel').disabled = true;
+  msg('Speichere …');
+  let memOnly = false;
+  try {
+    for (const [pose, c] of take) {
+      const e = {
+        id: uid(),
+        pose,
+        date: $('date').value || '',
+        created: Date.now(),
+        img: await blobToStored(c.blob),
+        thumb: await blobToStored(dataUrlToBlob(c.thumb)),
+        W: c.W,
+        H: c.H,
+        pts: c.pts,
+        desc: c.d,
+        src: session.source?.file?.name || '',
+        t: c.t,
+        lens: session.lens,
+        adj: { s: 1, dx: 0, dy: 0, r: 0 },
+      };
+      try {
+        await putEntry(e);
+      } catch {
+        memOnly = true;
+      }
+    }
+  } catch (err) {
+    msg('Fehler beim Speichern: ' + (err?.message || err), true);
+    $('saveSel').disabled = false;
+    return;
+  }
+  $('saveSel').disabled = false;
+  $('saveMsg').textContent = '';
+  $('res').hidden = $('scan').hidden = $('fine').hidden = true;
+  resetSession();
+  session.source = null;
+  releaseVideo();
+  await reload();
+  emit('compare:focus', { pose: take[0][0] });
+  show('cmp');
+  status(
+    memOnly
+      ? `${take.length} Bild(er) übernommen, aber nur bis zum Schließen: Dauerhaft speichern ging hier nicht. Speichere unter „Posen & Daten“ eine Sicherung.`
+      : `${take.length} Bild(er) gespeichert.`,
+    memOnly,
+  );
+}
+
+// ---------- Ereignisse
+
+export function initReview() {
+  $('poseRows').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.own) return openFine({ pose: b.dataset.own });
+    const P = session.picks.get(b.dataset.p ?? b.dataset.none);
+    if (!P) return;
+    P.sel = b.dataset.none != null ? -1 : +b.dataset.i;
+    P.touched = true;
+    showReview();
+  });
+
+  // Gehaltene Pose ohne Zuordnung als (neue oder vorhandene) Pose übernehmen
+  $('extraRows').addEventListener('click', async (e) => {
+    const i = e.target.dataset.xadd;
+    if (i == null) return;
+    const input = $('extraRows').querySelector(`[data-xi="${i}"]`);
+    const name = input.value.trim();
+    if (!name) {
+      input.focus();
+      status('Gib der neuen Pose einen Namen.', true);
+      return;
+    }
+    const x = session.extras[+i];
+    await addPose(name);
+    const P = pickOf(name);
+    Object.assign(x.c, { custom: false, score: 0, rule: true });
+    P.cands.unshift(x.c);
+    P.sel = 0;
+    session.extras.splice(+i, 1);
+    showReview();
+    status(`Pose „${name}“ angelegt.`);
+  });
+
+  $('fineR').addEventListener('input', (e) => {
+    video.currentTime = +e.target.value;
+    $('fineT').textContent = fmtSeconds(+e.target.value);
+  });
+  const steps = { '-1': -1, '+1': 1, '-f': -FRAME_STEP, '+f': FRAME_STEP };
+  document.querySelectorAll('[data-step]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const t = (video.currentTime || 0) + steps[b.dataset.step];
+      await seek(Math.max(0, Math.min(session.source.duration - 0.001, t)));
+      updateFine();
+    }),
+  );
+  video.addEventListener('seeked', updateFine);
+  $('fineCancel').addEventListener('click', closeFine);
+  $('fineTake').addEventListener('click', takeFine);
+  $('addOwn').addEventListener('click', () => openFine({ isNew: true }));
+  $('saveSel').addEventListener('click', saveSelection);
+
+  whenShown('add', () => {
+    if (!$('res').hidden) showReview();
+  });
+  on('pose:deleted', ({ pose }) => session.picks.delete(pose));
+}

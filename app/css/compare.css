@@ -1,0 +1,24 @@
+/* Ansicht „Vergleichen“ und Ausrichtungs-Editor */
+
+canvas.view { display: block; width: 100%; height: auto; border-radius: 10px; background: #111; }
+#tx { font-size: 14px; color: var(--mute); margin: 10px 0 0; }
+#shot { max-width: 100%; margin-top: 12px; border-radius: 10px; }
+#warn { display: grid; gap: 6px; margin-top: 10px; }
+.w {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+.w b { color: var(--red); }
+.dot { width: 12px; height: 12px; border-radius: 50%; }
+
+/* Editor */
+#ed { display: block; width: 100%; max-height: 60vh; touch-action: none; background: var(--bg); border-radius: 10px; }
+#prev { max-height: 48vh; width: auto; max-width: 100%; margin: 0 auto; }
+.edgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+.edwrap { display: grid; place-items: center; }
