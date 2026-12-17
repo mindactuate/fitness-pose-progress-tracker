@@ -73,16 +73,44 @@ nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0}
 .savebar .row{margin:0}
 .stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #fineT{font:600 15px Inter;font-variant-numeric:tabular-nums}
+.addgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.drop.cam{border-style:solid;border-color:var(--red);cursor:pointer;background:var(--panel);color:var(--ink);font:600 16px Inter,sans-serif}
+.stage{position:relative;margin:0 auto;background:#000;border-radius:10px;overflow:hidden;max-width:100%}
+.stage video,.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage.mirror video,.stage.mirror img{transform:scaleX(-1)}
+.stage img{pointer-events:none}
+#camCount{position:absolute;inset:0;display:grid;place-items:center;font:700 min(30vw,160px)/1 "Inter Tight",Inter,sans-serif;color:#fff;text-shadow:0 2px 16px #000;pointer-events:none}
+#camRec{position:absolute;top:10px;left:10px;background:var(--red);color:#fff;font:700 14px Inter,sans-serif;padding:4px 10px;border-radius:99px;font-variant-numeric:tabular-nums}
+#camFit{position:absolute;left:10px;right:10px;bottom:10px;text-align:center;font:600 14px Inter,sans-serif;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.6);color:#fff}
+#camFit.ok{background:rgba(22,160,106,.85)}
 </style>
 <main id="v-add" class="wrap">
   <section class="card">
-    <h2>Video laden</h2>
-    <label class="drop"><span>Progress-Video wählen<small>iOS bereitet große Videos manchmal einige Sekunden vor</small></span><input type="file" id="file" accept="video/*,image/*"></label>
+    <h2>Video aufnehmen oder laden</h2>
+    <div class="addgrid">
+      <button class="drop cam" id="camOpen" hidden><span>Jetzt aufnehmen<small>mit deinem letzten Bild als Vorlage</small></span></button>
+      <label class="drop"><span>Progress-Video wählen<small>iOS bereitet große Videos manchmal einige Sekunden vor</small></span><input type="file" id="file" accept="video/*,image/*"></label>
+    </div>
     <div id="scan" hidden>
       <p id="meta" class="hint"></p>
       <div class="prog"><i id="bar"></i></div>
       <p id="scanTx" class="hint"></p>
       <div id="vscan"></div>
+    </div>
+  </section>
+
+  <section class="card" id="camS" hidden>
+    <h2>Aufnehmen</h2>
+    <p class="hint">Handy fest aufstellen, so weit zurückgehen, dass du von Kopf bis Fuß im Bild bist, und dich mit der Vorlage (dein letztes Bild) decken. Dann jede Pose etwa 3 Sekunden halten.</p>
+    <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camRec" hidden></div><div id="camFit" hidden></div></div>
+    <div class="row"><button class="go" id="camRecBtn">Aufnahme starten</button><button id="camClose">Schließen</button></div>
+    <div class="row">
+      <label>Selbstauslöser <select id="camDelay"><option value="0">aus</option><option value="5">5 s</option><option value="10" selected>10 s</option></select></label>
+      <button id="camFlip">Kamera wechseln</button>
+    </div>
+    <div class="row" id="ghostRow">
+      <label>Vorlage <select id="ghostSel"></select></label>
+      <label class="rng" id="ghostL"><span>Deckkraft der Vorlage</span><input type="range" id="ghostA" min="10" max="80" value="35"></label>
     </div>
   </section>
 
@@ -237,7 +265,10 @@ async function initPose(){
     await p.initialize();pose=p;st('Bereit.');
   }catch(e){st('Die Posenerkennung ließ sich nicht laden. Bilder kannst du über „Selbst wählen“ von Hand übernehmen.',true)}
 }
-async function detect(src){
+// MediaPipe verarbeitet immer nur ein Bild; Aufrufe (Scan, Kamera-Prüfung) laufen nacheinander.
+let detQ=Promise.resolve();
+function detect(src){const r=detQ.then(()=>detect1(src));detQ=r.catch(()=>{});return r}
+async function detect1(src){
   if(!pose)return null;
   const r=await new Promise((res,rej)=>{resolveRes=res;pose.send({image:src}).catch(rej)});
   return r.poseLandmarks||null;
@@ -348,14 +379,15 @@ let vidUrl=null;
 function releaseVideo(){vid.pause();vid.removeAttribute('src');vid.load();if(vidUrl){URL.revokeObjectURL(vidUrl);vidUrl=null}}
 const videoUrl=b=>{releaseVideo();return vidUrl=URL.createObjectURL(b)};
 
-$('file').addEventListener('change',async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f||scanning)return;
+$('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)handleFile(f)});
+async function handleFile(f){
+  if(scanning)return;closeCam();
   $('res').hidden=true;$('fine').hidden=true;PICK=new Map();EXTRA=[];
   try{
     if(/^video\//.test(f.type)||/\.(mov|mp4|m4v)$/i.test(f.name))await scanVideo(f);
     else await addImage(f);
   }catch(err){st('Fehler beim Lesen: '+(err&&err.message||err),true);scanning=false}
-});
+}
 
 async function capture(t,search){
   // search: um t herum ±2 Videobilder nach dem schärfsten suchen
@@ -403,6 +435,10 @@ async function scanVideo(f){
   if(res==='err'){const code=vid.error?.code;$('scanTx').textContent=`Erster Versuch gescheitert (Fehler ${code??'?'}), versuche es mit anderem Typ …`;res=await open(videoUrl(new Blob([f],{type:'video/mp4'})))}
   if(res!=='ok'){st('Das Video ließ sich im Browser nicht öffnen.',true);$('scanTx').textContent=`${res==='timeout'?'Nach 3 Minuten keine Antwort.':'Fehler '+(vid.error?.code??'?')+(vid.error?.message?' ('+vid.error.message+')':'')+'.'} Schick mir diesen Text, dann kann ich gezielt nachbessern.`;scanning=false;return}
   try{await vid.play();vid.pause()}catch(e){}
+  if(!isFinite(vid.duration)){$('scanTx').textContent='Ermittle die Länge der Aufnahme …';
+    await new Promise(r=>{const h=()=>{if(isFinite(vid.duration)){vid.removeEventListener('durationchange',h);r()}};vid.addEventListener('durationchange',h);vid.currentTime=1e101;setTimeout(r,8000)});
+    if(!isFinite(vid.duration)){st('Die Länge der Aufnahme ließ sich nicht ermitteln.',true);scanning=false;return}
+    await seek(0)}
   seekMiss=0;
   const D=vid.duration;SCAN={D,samples:[],segs:[],file:f};
   $('fineR').max=D;
@@ -553,6 +589,105 @@ $('saveSel').addEventListener('click',async()=>{
   await reload();cmpPose=take[0][0];cmpSel.delete(cmpPose);show('cmp');
   st(memOnly?`${take.length} Bild(er) übernommen, aber nur bis zum Schließen: Dauerhaft speichern ging hier nicht. Speichere unter „Posen & Daten“ eine Sicherung.`:`${take.length} Bild(er) gespeichert.`,memOnly);
 });
+
+// ================= Aufnehmen =================
+// Kamera im Browser: Vorschau mit halbtransparenter Vorlage (letztes Bild einer Pose),
+// Live-Prüfung, ob der ganze Körper im Bild ist, Selbstauslöser, danach der normale Scan.
+const cam=$('cam');
+let camStream=null,camFacing='user',rec=null,recChunks=[],recT0=0,recTimer=null,countT=null,fitLoop=null,wake=null;
+const canRecord=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder&&window.isSecureContext);
+$('camOpen').hidden=!canRecord;
+const recType=()=>['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}})||'';
+function ghostOptions(){
+  const withImg=POSES.filter(p=>ENTRIES.some(e=>e.pose===p));
+  const cur=$('ghostSel').value;
+  $('ghostSel').innerHTML='<option value="">keine</option>'+withImg.map(p=>`<option>${esc(p)}</option>`).join('');
+  $('ghostSel').value=withImg.includes(cur)?cur:(withImg[0]||'');$('ghostRow').hidden=!withImg.length;
+  updGhost();
+}
+function updGhost(){
+  const p=$('ghostSel').value,L=ENTRIES.filter(e=>e.pose===p),e=L[L.length-1];
+  $('ghost').hidden=!e;$('ghostL').hidden=!e;if(e)$('ghost').src=urlOf(e);
+  $('ghost').style.opacity=$('ghostA').value/100;
+}
+$('ghostSel').addEventListener('change',updGhost);$('ghostA').addEventListener('input',updGhost);
+function layoutStage(){const w=cam.videoWidth,h=cam.videoHeight;if(!w||!h)return;const S=$('stage');S.style.aspectRatio=`${w}/${h}`;S.style.width=`min(100%, calc(58vh * ${w/h}))`}
+cam.addEventListener('loadedmetadata',layoutStage);cam.addEventListener('resize',layoutStage);
+async function startCam(){
+  stopCamStream();
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:camFacing},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
+  }catch(err){st('Kein Zugriff auf die Kamera'+(err?.name==='NotAllowedError'?': Bitte erlaube den Zugriff in den Browser-Einstellungen.':'.'),true);closeCam();return false}
+  const s=camStream.getVideoTracks()[0]?.getSettings?.()||{};
+  $('stage').classList.toggle('mirror',(s.facingMode||camFacing)==='user');
+  cam.srcObject=camStream;try{await cam.play()}catch(e){}
+  return true;
+}
+function stopCamStream(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}cam.srcObject=null}
+async function openCam(){
+  if(scanning)return;
+  $('res').hidden=true;$('fine').hidden=true;$('scan').hidden=true;releaseVideo();
+  $('camS').hidden=false;ghostOptions();setRecUI(false);
+  if(!await startCam())return;
+  try{wake=await navigator.wakeLock?.request?.('screen')}catch(e){}
+  $('camS').scrollIntoView({block:'start'});st('Kamera bereit.');
+  fitCheck();
+}
+function closeCam(){
+  if(rec&&rec.state!=='inactive'){rec.onstop=null;rec.stop()}rec=null;
+  clearInterval(recTimer);clearInterval(countT);clearTimeout(fitLoop);fitLoop=null;countT=null;
+  stopCamStream();$('camS').hidden=true;$('camCount').hidden=true;$('camRec').hidden=true;$('camFit').hidden=true;
+  try{wake?.release()}catch(e){}wake=null;
+}
+// Prüft zweimal pro Sekunde, ob Kopf und Füße zu sehen sind (nur vor der Aufnahme)
+async function fitCheck(){
+  clearTimeout(fitLoop);fitLoop=null;
+  if($('camS').hidden||!camStream)return;
+  if(pose&&!rec&&!countT&&cam.videoWidth){
+    let lm=null;try{lm=await detect(cam)}catch(e){}
+    if($('camS').hidden)return;
+    const el=$('camFit');el.hidden=false;
+    if(!lm){el.className='';el.textContent='Keine Person erkannt'}
+    else{
+      const vis=i=>(lm[i].visibility??1)>0.5,inside=i=>lm[i].x>0.01&&lm[i].x<0.99&&lm[i].y>0.01&&lm[i].y<0.99;
+      const miss=[];if(!(vis(0)&&inside(0)))miss.push('Kopf');if(!((vis(27)&&inside(27))||(vis(28)&&inside(28))))miss.push('Füße');
+      el.className=miss.length?'':'ok';el.textContent=miss.length?`${miss.join(' und ')} nicht im Bild: weiter zurück oder Handy anders stellen`:'✓ Ganzer Körper im Bild';
+    }
+  }
+  fitLoop=setTimeout(fitCheck,500);
+}
+const audio=()=>beep.ctx||(beep.ctx=new (window.AudioContext||window.webkitAudioContext)());
+function beep(f=880,ms=180){try{const C=audio(),o=C.createOscillator(),g=C.createGain();o.frequency.value=f;g.gain.value=0.15;o.connect(g).connect(C.destination);o.start();o.stop(C.currentTime+ms/1000)}catch(e){}}
+function setRecUI(on){$('camRecBtn').textContent=on?'Stoppen und auswerten':'Aufnahme starten';$('camFlip').disabled=on;$('camDelay').disabled=on}
+$('camOpen').addEventListener('click',openCam);
+$('camClose').addEventListener('click',()=>{closeCam();st('Bereit.')});
+$('camFlip').addEventListener('click',async()=>{camFacing=camFacing==='user'?'environment':'user';await startCam()});
+$('camRecBtn').addEventListener('click',()=>{
+  if(countT){clearInterval(countT);countT=null;$('camCount').hidden=true;setRecUI(false);st('Selbstauslöser abgebrochen.');return}
+  if(rec){rec.stop();return}
+  if(!camStream)return;
+  try{audio().resume()}catch(e){}// Ton im Klick freischalten (iOS)
+  let n=+$('camDelay').value;
+  if(!n){startRec();return}
+  $('camFit').hidden=true;$('camCount').hidden=false;$('camCount').textContent=n;$('camRecBtn').textContent='Abbrechen';
+  countT=setInterval(()=>{n--;if(n>0){$('camCount').textContent=n;if(n<=3)beep(660,120);return}clearInterval(countT);countT=null;$('camCount').hidden=true;startRec()},1000);
+});
+function startRec(){
+  const type=recType();
+  try{rec=new MediaRecorder(camStream,{...(type?{mimeType:type}:{}),videoBitsPerSecond:8e6})}catch(e){try{rec=new MediaRecorder(camStream)}catch(err){st('Aufnehmen wird von diesem Browser nicht unterstützt.',true);return}}
+  recChunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)recChunks.push(e.data)};
+  rec.onstop=finishRec;rec.start(1000);recT0=performance.now();beep(1040,300);
+  $('camFit').hidden=true;$('camRec').hidden=false;setRecUI(true);
+  const tick=()=>{const t=Math.floor((performance.now()-recT0)/1000);$('camRec').textContent=`● ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;if(t>=180)rec?.stop()};tick();
+  recTimer=setInterval(tick,500);st('Aufnahme läuft. Halte jede Pose etwa 3 Sekunden.');
+}
+async function finishRec(){
+  clearInterval(recTimer);const type=(rec?.mimeType||recType()||'video/webm').split(';')[0];rec=null;
+  const blob=new Blob(recChunks,{type});recChunks=[];closeCam();
+  if(!blob.size){st('Die Aufnahme ist leer.',true);return}
+  const f=new File([blob],`Aufnahme-${isoDay(new Date())}.${type.includes('mp4')?'mp4':'webm'}`,{type,lastModified:Date.now()});
+  await handleFile(f);
+}
 
 // ================= Vergleichen =================
 let cmpPose=null,mode='side',playT=null;const cmpSel=new Map();

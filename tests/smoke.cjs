@@ -34,7 +34,8 @@ function serve() {
 (async () => {
   const server = await serve();
   const url = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch();
+  // Simulierte Kamera, damit auch die Aufnahme in der App getestet wird
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const page = await browser.newPage();
   const errors = [];
   const loaded = new Set();
@@ -77,6 +78,20 @@ function serve() {
     const modelLoaded = [...loaded].some((p) => p.endsWith('pose_landmark_full.tflite'));
     console.log(`Modell geladen: ${modelLoaded ? 'ja' : 'nein'}`);
 
+    // Aufnahme in der App: Kamera öffnen, 3 s aufnehmen, stoppen, Scan muss durchlaufen
+    await page.click('#camOpen');
+    await page.waitForFunction(() => !document.getElementById('camFit').hidden, null, { timeout: 30000 });
+    console.log(`Kamera-Hinweis: ${await page.textContent('#camFit')}`);
+    await page.selectOption('#camDelay', '0');
+    await page.click('#camRecBtn');
+    await page.waitForTimeout(3000);
+    await page.click('#camRecBtn');
+    await page.waitForFunction(() => /Fertig|nicht|leer/.test(document.getElementById('st').textContent), null, { timeout: 120000 });
+    const recStatus = await page.textContent('#st');
+    const camReleased = await page.$eval('#cam', (v) => v.srcObject === null);
+    console.log(`Nach der Aufnahme: ${recStatus} (${await page.textContent('#meta')}) · Kamera freigegeben: ${camReleased ? 'ja' : 'nein'}`);
+    const recOk = recStatus.startsWith('Fertig') && camReleased;
+
     const fontsLoaded = await page.evaluate(async () => {
       await document.fonts.ready;
       const st = Object.fromEntries([...document.fonts].map((f) => [f.family.replace(/"/g, ''), f.status]));
@@ -85,7 +100,7 @@ function serve() {
     console.log(`Schriften geladen: ${fontsLoaded ? 'ja' : 'nein'}`);
     if (external.length) console.error('Externe Anfragen:\n' + external.join('\n'));
 
-    ok = !isErr && status === 'Bereit.' && modelLoaded && fontsLoaded && !external.length && errors.length === 0;
+    ok = !isErr && status === 'Bereit.' && modelLoaded && recOk && fontsLoaded && !external.length && errors.length === 0;
   } catch (e) {
     console.error(e);
   }

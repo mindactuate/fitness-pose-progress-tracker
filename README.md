@@ -8,7 +8,8 @@ Web-App, die lokal im Browser läuft: Sie extrahiert Fitness-Posen aus Progress-
 | --- | --- |
 | `app/index.html` | die ganze App (HTML, CSS, JavaScript) |
 | `app/mp/` | MediaPipe Pose 0.5.1675469404 (Laufzeit + Modell), Details in [`app/README.md`](app/README.md) |
-| `tests/smoke.cjs` | Smoke-Test: lädt die App in Chromium und führt eine Posenerkennung aus |
+| `app/fonts/` | selbst gehostete Schriften (keine Anfragen an Google Fonts) |
+| `tests/smoke.cjs` | Smoke-Test in Chromium: Laden, Posenerkennung mit Testbild, Aufnahme mit simulierter Kamera, keine externen Anfragen |
 | `.github/workflows/deploy.yml` | CI/CD: Test bei jedem PR, Deployment auf GitHub Pages bei Merge auf `main` |
 
 ## Lokal starten
