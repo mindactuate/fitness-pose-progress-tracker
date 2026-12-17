@@ -10,6 +10,8 @@ import { attachZoom } from './zoom.js';
 
 let lastView = null; // Bezugsrahmen des zuletzt gezeichneten Vergleichsbildes (für den Zoom)
 let zoom = null;
+// Vollbild: eigene Canvas und eigener Zoom; hochkant wird der Inhalt um 90° gedreht
+const fs = { open: false, rot: false, view: null, zoom: null };
 
 const cmp = {
   pose: null,
@@ -103,9 +105,19 @@ async function drawNow() {
   }
   const opts = renderOptions();
   renderPointChoice(isBackView(ref));
-  // Auf schmalen Bildschirmen höchstens zwei Bilder je Zeile, damit sie groß genug bleiben
-  const maxCols = $('out').clientWidth && $('out').clientWidth < 560 ? 2 : 3;
-  const r = await render($('out'), list, ref, how, { ...opts, mag: zoom?.state.mag, center: zoom?.state.center, maxCols });
+  if (fs.open) {
+    // Vollbild: alle Termine in einer Zeile
+    const r = await render($('fsOut'), list, ref, how, { ...opts, mag: fs.zoom.state.mag, center: fs.zoom.state.center, maxCols: list.length });
+    if (seq !== drawSeq) return;
+    fs.view = r.view;
+    $('fsOut').dataset.zoom = fs.zoom.state.mag.toFixed(2);
+    $('fsOut').dataset.cols = String(r.view.cols);
+    $('fsOut').dataset.center = r.view.center.map((v) => Math.round(v)).join(',');
+    fitFullscreen();
+    emit('compare:drawn');
+    return;
+  }
+  const r = await render($('out'), list, ref, how, { ...opts, mag: zoom?.state.mag, center: zoom?.state.center });
   if (seq !== drawSeq) return; // inzwischen neuer Auftrag
   lastView = r.view;
   $('out').dataset.zoom = (zoom?.state.mag || 1).toFixed(2);
@@ -235,7 +247,47 @@ function renderPointChoice(back) {
     } Weitere Punkte zählen nur, wenn sie dazu passen.</span>`;
 }
 
+// ---------- Vollbild
+
+/** Bühne auf Bildschirmgröße bringen (hochkant: gedreht, also Breite und Höhe getauscht) und die Canvas einpassen. */
+function fitFullscreen() {
+  const W = innerWidth, H = innerHeight;
+  fs.rot = H > W;
+  $('fs').classList.toggle('rot', fs.rot);
+  $('fsHint').textContent = fs.rot ? 'Handy quer halten (Oberseite nach links) · doppelt tippen vergrößert' : 'Doppelt tippen vergrößert · ✕ schließt';
+  const sw = fs.rot ? H : W, sh = fs.rot ? W : H, st = $('fsStage');
+  st.style.width = sw + 'px';
+  st.style.height = sh + 'px';
+  const cv = $('fsOut');
+  if (!cv.width || !cv.height) return;
+  const k = Math.min(sw / cv.width, sh / cv.height);
+  cv.style.width = Math.floor(cv.width * k) + 'px';
+  cv.style.height = Math.floor(cv.height * k) + 'px';
+}
+
+function openFullscreen() {
+  fs.open = true;
+  fs.zoom.reset();
+  $('fs').hidden = false;
+  document.documentElement.style.overflow = 'hidden';
+  fitFullscreen();
+  scheduleDraw();
+}
+
+function closeFullscreen() {
+  if (!fs.open) return;
+  fs.open = false;
+  $('fs').hidden = true;
+  document.documentElement.style.overflow = '';
+  scheduleDraw();
+}
+
 export function initCompare() {
+  fs.zoom = attachZoom($('fsOut'), () => fs.view, scheduleDraw, { rotated: () => fs.rot, scroll: false });
+  $('fsOpen').addEventListener('click', openFullscreen);
+  $('fsClose').addEventListener('click', closeFullscreen);
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && closeFullscreen());
+  addEventListener('resize', () => fs.open && fitFullscreen());
   renderPointChoice(false);
   zoom = attachZoom($('out'), () => lastView, scheduleDraw);
   $('zoomReset').addEventListener('click', () => zoom.reset());

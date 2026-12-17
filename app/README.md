@@ -23,7 +23,7 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
 3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
 4. **Vergleichen.** Es gibt vier Ansichten: Nebeneinander, Wischen, Überblenden und Verlauf (Daumenkino über alle Termine).
-   - Nebeneinander zeigt auf dem Handy höchstens zwei Bilder je Zeile (am Rechner drei), damit sie groß genug bleiben; das Vergleichsbild reicht dort bis an den Rand.
+   - **Vollbild:** zeigt alle ausgewählten Termine in einer Zeile über den ganzen Bildschirm. Hältst du das Handy hochkant, dreht die App den Inhalt um 90°, sodass du das Handy nur quer drehen musst, auch wenn die Bildschirmdrehung gesperrt ist. Zoomen funktioniert dort genauso; ✕ oder Esc schließt.
    - **Synchroner Zoom:** Doppelt tippen (am Rechner: doppelt klicken) vergrößert eine Stelle, und zwar in allen Terminen gleichzeitig, weil alle Bilder im selben Bezugsrahmen liegen. Vergrößert verschiebt Ziehen den Ausschnitt, zwei Finger (oder das Mausrad) zoomen weiter, bis 6-fach. Nochmal doppelt tippen oder „Ganzes Bild“ zeigt wieder alles. Der PNG-Export übernimmt den Ausschnitt.
    - Die Bilder werden über Punkte auf der Haut aufeinander ausgerichtet, die sich mit Training kaum verschieben:
      - **Von vorne: Brustwarzen und Bauchnabel.** Die App findet sie selbst.
