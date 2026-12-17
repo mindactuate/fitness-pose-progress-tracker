@@ -1,12 +1,13 @@
 // Smoke-Test: liefert app/ über einen lokalen Webserver aus, öffnet die Seite in
 // Chromium und prüft, dass die Posenerkennung (MediaPipe) fertig geladen ist.
-// Aufruf: node tests/smoke.cjs
+// Aufruf: node tests/smoke.cjs   (oder SITE_DIR=_site node tests/smoke.cjs)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const ROOT = path.resolve(__dirname, '..', 'app');
+// Standard: app/. In der CI wird der fertige Build (_site/) getestet, also genau das, was deployed wird.
+const ROOT = path.resolve(__dirname, '..', process.env.SITE_DIR || 'app');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -41,6 +42,8 @@ function serve() {
   const loaded = new Set();
   page.on('requestfinished', (r) => loaded.add(new URL(r.url()).pathname));
   page.on('pageerror', (e) => errors.push(String(e)));
+  // Fehlende Dateien (404 usw.) sind ein Fehler
+  page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()}: ${r.url()}`); });
   // Die App soll ohne Drittanbieter auskommen (Datenschutz): jede externe Anfrage ist ein Fehler.
   const external = [];
   page.on('request', (r) => {

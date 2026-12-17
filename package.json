@@ -4,7 +4,9 @@
   "description": "Fortschrittsfotos aus Progress-Videos extrahieren und vergleichen – läuft komplett im Browser.",
   "scripts": {
     "start": "python3 -m http.server 8000 --directory app",
-    "test": "node tests/smoke.cjs"
+    "build": "rm -rf _site && mkdir _site && cp -r app/. _site/ && rm -f _site/README.md && touch _site/.nojekyll",
+    "test": "node tests/smoke.cjs",
+    "test:site": "npm run build && SITE_DIR=_site node tests/smoke.cjs"
   },
   "devDependencies": {
     "playwright": "1.66.0"
