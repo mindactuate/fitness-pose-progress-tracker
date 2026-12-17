@@ -111,7 +111,10 @@ test.describe('mit Person im Bild', () => {
     const pose = await picked.getAttribute('data-row');
     await saveSelection1(page);
 
-    // 2. Durchlauf: dieselbe Pose wird jetzt über das gespeicherte Beispiel sicher erkannt
+    // 2. Durchlauf: dieselbe Pose wird jetzt über das gespeicherte Beispiel sicher erkannt.
+    // Diesmal ohne requestVideoFrameCallback, also auf dem Ausweichweg mit Springen im Video
+    // (wie in älteren Browsern)
+    await page.evaluate(() => delete HTMLVideoElement.prototype.requestVideoFrameCallback);
     await page.locator('[data-v=add]').click();
     await page.setInputFiles('#file', video);
     await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 120_000 });

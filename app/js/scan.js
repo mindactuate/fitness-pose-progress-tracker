@@ -8,8 +8,8 @@
 //  4. Bilder in voller Auflösung holen (jeweils das schärfste der benachbarten Videobilder)
 
 import { $, status, isoDay, drawScaled, makeCanvas, prefersReducedMotion } from './util.js';
-import { detect, descriptor, distance, distanceToExamples, ruleGuess, sharpness, isReady, resetTracking } from './detect.js';
-import { video, seek, openVideo, releaseVideo, readVideoMeta, placeVideo, slowSeeking } from './video.js';
+import { detectNow, descriptor, distance, distanceToExamples, ruleGuess, sharpness, isReady } from './detect.js';
+import { video, seek, openVideo, releaseVideo, readVideoMeta, placeVideo, slowSeeking, playThrough } from './video.js';
 import { state, examplesOf } from './store.js';
 import { session, resetSession, pickOf } from './session.js';
 import { candidateFrom, captureFrame } from './frames.js';
@@ -113,7 +113,7 @@ async function scanVideo(file) {
 
   placeVideo('scan');
   status('Bereite Video vor …');
-  const opened = await openVideo(file, (s) => showProgress(null, `Video wird geöffnet … ${s} s`));
+  const opened = await openVideo(file, (s) => showProgress(null, `Video wird geöffnet … ${s} s`), meta);
   if (!opened.ok) {
     status('Das Video ließ sich im Browser nicht öffnen.', true);
     showProgress(null, opened.message);
@@ -148,31 +148,44 @@ async function scanVideo(file) {
   $('res').scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
 
-/** 1. Video abtasten (80 % des Fortschrittsbalkens). */
+/**
+ * 1. Video abtasten (80 % des Fortschrittsbalkens). Am schnellsten durch Abspielen; kann der
+ * Browser das nicht oder hängt die Wiedergabe, geht es Bild für Bild mit Springen weiter.
+ */
 async function sampleVideo(duration) {
-  resetTracking();
   const samples = [];
   const step = duration > 90 ? 0.4 : duration > 45 ? 0.3 : 0.25;
   const t0 = performance.now();
   const canvas = makeCanvas(1, 1);
-  for (let t = 0.05; t < duration; t += step) {
-    await seek(t);
+  let lastShown = 0;
+
+  const take = (t) => {
     const c = drawScaled(video, SAMPLE_W, canvas);
     let lm = null;
     try {
-      lm = await detect(c);
+      lm = detectNow(c);
     } catch {}
     samples.push({ t, lm, d: lm ? descriptor(lm) : null, sharp: sharpness(c) });
 
+    const now = performance.now();
+    if (now - lastShown < 200 && t < duration - step) return; // Anzeige nicht bei jedem Bild
+    lastShown = now;
     const p = Math.min(1, t / duration);
-    const elapsed = (performance.now() - t0) / 1000;
-    const rest = p > 0.03 ? Math.round(elapsed / p - elapsed) : null;
+    const elapsed = (now - t0) / 1000;
+    const rest = p > 0.05 ? Math.round(elapsed / p - elapsed) : null;
     showProgress(
       p * 0.8,
       `Analysiere … ${Math.round(p * 100)} %` +
         (rest != null ? ` · noch etwa ${rest < 60 ? rest + ' s' : Math.round(rest / 60) + ' min'}` : '') +
         (slowSeeking() ? ' · das Springen im Video ist hier langsam' : ''),
     );
+  };
+
+  const start = 0.05;
+  const reached = await playThrough(start, step, take);
+  for (let t = reached ? reached + step : start; t < duration; t += step) {
+    await seek(t);
+    take(t);
   }
   // Bewegung je Bild: Abstand zum ähnlicheren Nachbarn (1 = unbekannt)
   for (let i = 0; i < samples.length; i++) {

@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nur eigene Dateien laden und nur mit dem eigenen Server sprechen: Bilder verlassen das Gerät nicht -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Körper-Verlauf</title>
 <meta name="description" content="Fortschrittsfotos aus Progress-Videos: pro Pose das beste Bild finden und alle Termine im gleichen Maßstab vergleichen. Läuft komplett im Browser, nichts wird hochgeladen.">
 <meta name="theme-color" content="#d5dbe0" media="(prefers-color-scheme: light)">
@@ -12,8 +14,6 @@
 <link rel="stylesheet" href="css/add.css">
 <link rel="stylesheet" href="css/compare.css">
 <link rel="stylesheet" href="css/data.css">
-<!-- MediaPipe Pose (klassisches Skript, setzt window.Pose); defer hält die Reihenfolge vor main.js ein -->
-<script src="mp/pose.js" defer></script>
 <script type="module" src="js/main.js"></script>
 </head>
 <body>

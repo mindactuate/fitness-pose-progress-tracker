@@ -3,13 +3,12 @@
 import { $, status, esc, fmtSeconds, uid, plural, dataUrlToBlob } from './util.js';
 import { state, entriesOf, lastEntryOf, thumbUrl, putEntry, addPose, reload, blobToStored } from './store.js';
 import { session, resetSession, pickOf } from './session.js';
-import { video, seek, placeVideo, releaseVideo } from './video.js';
+import { video, seek, placeVideo, releaseVideo, frameTime } from './video.js';
 import { captureFrame } from './frames.js';
 import { emit, on } from './events.js';
 import { show, whenShown } from './views.js';
 
 /** Schritt der Bild-Tasten (ein Videobild bei 60 Bildern/s) */
-const FRAME_STEP = 1 / 60;
 
 /**
  * Status einer Pose im aktuellen Video:
@@ -243,10 +242,13 @@ export function initReview() {
     video.currentTime = +e.target.value;
     $('fineT').textContent = fmtSeconds(+e.target.value);
   });
-  const steps = { '-1': -1, '+1': 1, '-f': -FRAME_STEP, '+f': FRAME_STEP };
   document.querySelectorAll('[data-step]').forEach((b) =>
     b.addEventListener('click', async () => {
-      const t = (video.currentTime || 0) + steps[b.dataset.step];
+      const now = video.currentTime || 0;
+      const step = b.dataset.step;
+      // ±1 Bild: genau ein Videobild weiter, in der Mitte des Bildes (sonst landet man je nach
+      // Browser auf dem vorherigen); ±1 s: eine Sekunde
+      const t = step.endsWith('f') ? frameTime(now, step[0] === '+' ? 1 : -1) : now + (step[0] === '+' ? 1 : -1);
       await seek(Math.max(0, Math.min(session.source.duration - 0.001, t)));
       updateFine();
     }),
@@ -260,5 +262,19 @@ export function initReview() {
   whenShown('add', () => {
     if (!$('res').hidden) showReview();
   });
-  on('pose:deleted', ({ pose }) => session.picks.delete(pose));
+  // Umbenennen oder Löschen auf „Posen & Daten“, während Vorschläge offen sind
+  on('pose:renamed', ({ from, to }) => {
+    if (session.picks.has(from)) {
+      session.picks.set(to, session.picks.get(from));
+      session.picks.delete(from);
+    }
+    if (fineFor?.pose === from) {
+      fineFor.pose = to;
+      $('fineH').textContent = `Bild wählen für „${to}“`;
+    }
+  });
+  on('pose:deleted', ({ pose }) => {
+    session.picks.delete(pose);
+    if (fineFor?.pose === pose) closeFine();
+  });
 }

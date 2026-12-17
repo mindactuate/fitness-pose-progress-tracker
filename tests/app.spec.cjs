@@ -1,6 +1,7 @@
 // Ende-zu-Ende-Tests der App, ohne echte Person im Bild.
 // Sie decken alle Abläufe ab: Laden, Foto übernehmen, Vergleichen, Editor,
 // Posen verwalten, Sicherung, Speicherung über Neuladen, Aufnahme mit Kamera.
+const path = require('path');
 const { test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent } = require('./fixtures.cjs');
 
 test('lädt ohne Fehler, ohne Drittanbieter und mit eigenen Schriften', async ({ page }) => {
@@ -22,7 +23,7 @@ test('Posenerkennung lädt das Modell beim ersten Bild', async ({ page }) => {
   await openApp(page);
   await page.setInputFiles('#file', { name: 'a.png', mimeType: 'image/png', buffer: await syntheticPng(page) });
   await expect(page.locator('#st')).toHaveText('Foto geladen.');
-  expect(loaded.some((p) => p.endsWith('/pose_landmark_full.tflite'))).toBe(true);
+  expect(loaded.some((p) => p.endsWith('/pose_landmarker_full.task'))).toBe(true);
 });
 
 test('Foto als neue Pose speichern, vergleichen, ausrichten und löschen', async ({ page }) => {
@@ -173,4 +174,38 @@ test('auf dem Handy läuft keine Ansicht seitlich über', async ({ page }, info)
   // Die drei Reiter bleiben in einer Zeile
   const tops = await page.$$eval('nav .seg button', (b) => b.map((x) => x.getBoundingClientRect().top));
   expect(new Set(tops).size).toBe(1);
+});
+
+test('Bildrate kommt aus der Videodatei: ±1 Bild springt genau ein Bild weiter (25 fps)', async ({ page }) => {
+  await openApp(page);
+  await page.setInputFiles('#file', path.join(__dirname, 'media/testbild-25fps.mp4'));
+  await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 60_000 });
+  await page.locator('#poseRows [data-own]').first().click();
+  await expect(page.locator('#fine')).toBeVisible();
+  await page.$eval('#fineR', (r) => {
+    r.value = 1;
+    r.dispatchEvent(new Event('input'));
+  });
+  // Bild 25 beginnt bei 1,00 s; +1 Bild → Mitte von Bild 26 (1,06 s), dann 27 (1,10 s)
+  await page.locator('[data-step="+f"]').click();
+  await expect(page.locator('#fineT')).toHaveText('1,06 s');
+  await page.locator('[data-step="+f"]').click();
+  await expect(page.locator('#fineT')).toHaveText('1,10 s');
+  await page.locator('[data-step="-f"]').click();
+  await expect(page.locator('#fineT')).toHaveText('1,06 s');
+});
+
+test('Pose umbenennen, während Vorschläge offen sind: die Auswahl zieht mit', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Alt', '#557799');
+  await page.locator('[data-v=data]').click();
+  const input = page.locator('#plist input[value="Alt"]');
+  await input.fill('Neu');
+  await input.dispatchEvent('change');
+  await expect(page.locator('#plist input[value="Neu"]')).toHaveCount(1);
+  await page.locator('[data-v=add]').click();
+  await expect(page.locator('#poseRows [data-row="Neu"] .tile.sel')).toHaveCount(1);
+  await expect(page.locator('#poseRows [data-row="Alt"]')).toHaveCount(0);
+  await saveSelection(page);
+  await expect(page.locator('#poseTabs button.on')).toHaveText('Neu (1)');
 });

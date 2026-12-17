@@ -1,6 +1,7 @@
 // Gemeinsame Test-Hilfen.
 // Jeder Test schlägt fehl, wenn die Seite JavaScript-Fehler wirft, eine Datei nicht
-// findet (HTTP >= 400) oder einen fremden Server anfragt (Datenschutz).
+// findet (HTTP >= 400), einen fremden Server anfragt (Datenschutz) oder gegen die
+// Content-Security-Policy verstößt.
 const base = require('@playwright/test');
 
 const test = base.test.extend({
@@ -13,6 +14,9 @@ const test = base.test.extend({
     page.on('request', (r) => {
       const u = new URL(r.url());
       if (/^https?:$/.test(u.protocol) && u.hostname !== '127.0.0.1') problems.push(`Externe Anfrage: ${r.url()}`);
+    });
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) problems.push(`CSP: ${m.text()}`);
     });
     await use(page);
     base.expect(problems, problems.join('\n')).toEqual([]);

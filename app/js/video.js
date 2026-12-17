@@ -9,6 +9,34 @@ let videoUrl = null;
 let seekMisses = 0;
 export const slowSeeking = () => seekMisses > 3;
 
+// ---------- Bildrate
+
+/** Bilder pro Sekunde des geöffneten Videos (aus der Datei oder beim Abspielen gemessen) */
+let fps = 30;
+let fpsKnown = false;
+export const frameRate = () => fps;
+
+const COMMON_RATES = [15, 24, 25, 30, 48, 50, 60, 90, 120, 240];
+
+/** Bildrate setzen; Werte nahe einer üblichen Rate (29,97 → 30) werden gerundet. */
+function setFrameRate(r, known = true) {
+  if (!(r >= 5 && r <= 480)) return;
+  const near = COMMON_RATES.find((c) => Math.abs(c - r) / c < 0.03);
+  fps = near || r;
+  fpsKnown = known;
+}
+
+/**
+ * Zeitpunkt des Videobildes, das `k` Bilder neben dem Bild bei `t` liegt, und zwar seine Mitte:
+ * Wer genau auf den Anfang eines Bildes springt, bekommt je nach Browser das vorherige.
+ */
+export function frameTime(t, k = 0) {
+  const i = Math.floor(t * fps + 1e-3) + k;
+  return (Math.max(0, i) + 0.5) / fps;
+}
+
+// ---------- Springen
+
 /**
  * Springt im Video zu `t` Sekunden und wartet, bis das Bild da ist.
  * Nach 2,5 s ohne Antwort geht es trotzdem weiter (manche Browser melden sich nicht).
@@ -51,10 +79,16 @@ export function placeVideo(where) {
 }
 
 /**
- * Öffnet eine Videodatei. `onWait(sekunden)` meldet, wie lange das schon dauert.
+ * Öffnet eine Videodatei. `onWait(sekunden)` meldet, wie lange das schon dauert;
+ * `meta` sind die schon gelesenen Metadaten (sonst werden sie hier gelesen).
  * Ergebnis: {ok: true} oder {ok: false, message}.
  */
-export async function openVideo(file, onWait) {
+export async function openVideo(file, onWait, meta = null) {
+  fps = 30;
+  fpsKnown = false;
+  meta = meta || (await readVideoMeta(file));
+  if (meta.fps) setFrameRate(meta.fps);
+
   const open = (blob) =>
     new Promise((resolve) => {
       releaseVideo();
@@ -113,6 +147,72 @@ export async function openVideo(file, onWait) {
   return { ok: true };
 }
 
+// ---------- Abtasten durch Abspielen
+
+/**
+ * Spielt das Video stumm ab und ruft `onFrame(t)` etwa alle `step` Sekunden auf, synchron in dem
+ * Moment, in dem das Videobild zu `t` angezeigt wird (requestVideoFrameCallback). Das ist viel
+ * schneller als für jedes Bild einzeln zu springen, vor allem auf iOS.
+ * Die Abspielgeschwindigkeit passt sich an, damit die Auswertung mitkommt.
+ * Ergebnis: Zeitpunkt, bis zu dem abgetastet wurde (duration = komplett), oder 0, wenn der
+ * Browser das nicht kann. Ohne bekannte Bildrate wird sie dabei gemessen.
+ */
+export async function playThrough(start, step, onFrame) {
+  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return 0;
+  const duration = video.duration;
+  video.muted = true;
+  await seek(Math.max(0, start - step));
+  let next = start;
+  let reached = 0;
+  const gaps = [];
+  let last = null;
+  let cost = 0;
+  const done = await new Promise((resolve) => {
+    let watchdog = 0;
+    const finish = (ok) => {
+      clearTimeout(watchdog);
+      video.onended = null;
+      video.pause();
+      resolve(ok);
+    };
+    const arm = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => finish(false), 4000); // hängt die Wiedergabe, abbrechen
+    };
+    const onVideoFrame = (_, meta) => {
+      arm();
+      const t = meta.mediaTime;
+      if (last != null && t > last) gaps.push(t - last);
+      last = t;
+      if (t >= next - 0.002) {
+        const a = performance.now();
+        onFrame(t);
+        cost = cost ? cost * 0.7 + (performance.now() - a) * 0.3 : performance.now() - a;
+        reached = t;
+        while (next <= t + 0.002) next += step;
+        // Während einer Auswertung läuft das Video weiter. So schnell abspielen, dass bis zur
+        // nächsten Probe gerade eine Auswertung passt (jede Probe trägt ohnehin den echten
+        // Zeitpunkt ihres Bildes)
+        video.playbackRate = Math.max(0.5, Math.min(4, (0.9 * step) / Math.max(0.001, cost / 1000)));
+      }
+      if (next >= duration || video.ended) return finish(true);
+      video.requestVideoFrameCallback(onVideoFrame);
+    };
+    video.onended = () => finish(true);
+    video.playbackRate = 2;
+    video.requestVideoFrameCallback(onVideoFrame);
+    arm();
+    video.play().catch(() => finish(false));
+  });
+  video.playbackRate = 1;
+  // Bildrate schätzen: der kleinste häufige Abstand zweier angezeigter Bilder
+  if (!fpsKnown && gaps.length > 10) {
+    gaps.sort((a, b) => a - b);
+    setFrameRate(1 / gaps[Math.floor(gaps.length * 0.1)], false);
+  }
+  return done ? duration : reached;
+}
+
 // ---------- QuickTime-Metadaten (iPhone: Aufnahmedatum, Objektiv)
 
 const fourCC = (dv, o) =>
@@ -149,7 +249,11 @@ function walkBoxes(dv, start, end, out) {
   while (o + 8 <= end) {
     const size = dv.getUint32(o), type = fourCC(dv, o + 4);
     if (size < 8 || o + size > end) break;
-    if (['trak', 'mdia', 'minf', 'udta', 'moov'].includes(type)) walkBoxes(dv, o + 8, o + size, out);
+    if (type == 'trak') {
+      const rate = trackFrameRate(dv, o + 8, o + size);
+      if (rate && !out.fps) out.fps = rate;
+      walkBoxes(dv, o + 8, o + size, out);
+    } else if (['mdia', 'minf', 'udta', 'moov'].includes(type)) walkBoxes(dv, o + 8, o + size, out);
     else if (type == 'meta') {
       // QuickTime-„meta“ beginnt direkt mit „hdlr“, ISO-„meta“ hat davor 4 Byte Version/Flags
       const quickTime = fourCC(dv, o + 12) == 'hdlr';
@@ -157,6 +261,32 @@ function walkBoxes(dv, start, end, out) {
     }
     o += size;
   }
+}
+
+/** Bildrate einer Videospur: Anzahl Bilder / Dauer laut „stts“-Tabelle; sonst 0. */
+function trackFrameRate(dv, start, end) {
+  let timescale = 0, handler = '', frames = 0, ticks = 0;
+  const walk = (s, e) => {
+    let o = s;
+    while (o + 8 <= e) {
+      const size = dv.getUint32(o), type = fourCC(dv, o + 4);
+      if (size < 8 || o + size > e) break;
+      if (type == 'mdia' || type == 'minf' || type == 'stbl') walk(o + 8, o + size);
+      else if (type == 'mdhd') timescale = dv.getUint32(o + (dv.getUint8(o + 8) == 1 ? 28 : 20));
+      else if (type == 'hdlr') handler = fourCC(dv, o + 16);
+      else if (type == 'stts') {
+        const n = dv.getUint32(o + 12);
+        for (let i = 0; i < n && o + 24 + 8 * i <= o + size; i++) {
+          const count = dv.getUint32(o + 16 + 8 * i), delta = dv.getUint32(o + 20 + 8 * i);
+          frames += count;
+          ticks += count * delta;
+        }
+      }
+      o += size;
+    }
+  };
+  walk(start, end);
+  return handler == 'vide' && timescale && ticks ? (frames * timescale) / ticks : 0;
 }
 
 function walkMeta(dv, start, end, out, keys) {

@@ -1,4 +1,4 @@
-// Posenerkennung mit MediaPipe Pose und die Mathematik rund um Körperpunkte.
+// Posenerkennung mit MediaPipe Tasks (PoseLandmarker) und die Mathematik rund um Körperpunkte.
 //
 // MediaPipe liefert 33 Punkte (x, y relativ zur Bildgröße, dazu visibility). Wichtig hier:
 //   0 Nase · 11/12 Schultern · 13/14 Ellbogen · 15/16 Handgelenke
@@ -6,56 +6,85 @@
 
 import { mid, makeCanvas } from './util.js';
 
-let pose = null;
-let resolveResult = null;
+const LIB = '../mp/tasks-vision-0.10.35/';
+const MODEL = new URL('../mp/pose_landmarker_full.task', import.meta.url).href;
 
-export const isReady = () => !!pose;
+let landmarker = null;
+/** 'GPU' oder 'CPU', je nachdem, was auf diesem Gerät schneller ist */
+export let backend = '';
 
-/** Lädt MediaPipe. Gibt false zurück, wenn das nicht klappt (App geht dann ohne Erkennung). */
+export const isReady = () => !!landmarker;
+
+/**
+ * Lädt MediaPipe und das Modell. Probiert die Grafikkarte; ist sie langsam oder fehlt sie,
+ * wird zusätzlich die CPU gemessen und die schnellere Variante behalten.
+ * Gibt false zurück, wenn nichts davon klappt (App geht dann ohne Erkennung).
+ */
 export async function initPose() {
   try {
-    if (!window.Pose) throw new Error('MediaPipe fehlt');
-    const p = new window.Pose({ locateFile: (f) => 'mp/' + f });
-    p.setOptions({
-      modelComplexity: 1,
-      smoothLandmarks: false,
-      enableSegmentation: false,
-      minDetectionConfidence: 0.4,
-      minTrackingConfidence: 0.4,
-    });
-    p.onResults((r) => resolveResult?.(r));
-    await p.initialize();
-    pose = p;
+    const { FilesetResolver, PoseLandmarker } = await import(LIB + 'vision_bundle.mjs');
+    const [files, model] = await Promise.all([
+      FilesetResolver.forVisionTasks(new URL(LIB + 'wasm', import.meta.url).href),
+      fetch(MODEL).then((r) => {
+        if (!r.ok) throw new Error('Modell fehlt');
+        return r.arrayBuffer();
+      }),
+    ]);
+    const create = (delegate) =>
+      PoseLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
+        runningMode: 'IMAGE',
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.4,
+        minPosePresenceConfidence: 0.4,
+        minTrackingConfidence: 0.4,
+      });
+    let best = null;
+    try {
+      const gpu = await create('GPU');
+      best = { pl: gpu, ms: benchmark(gpu), name: 'GPU' };
+    } catch {}
+    if (!best || best.ms > 25) {
+      try {
+        const cpu = await create('CPU');
+        const ms = benchmark(cpu);
+        if (!best || ms < best.ms) {
+          best?.pl.close();
+          best = { pl: cpu, ms, name: 'CPU' };
+        } else cpu.close();
+      } catch {}
+    }
+    if (!best) return false;
+    landmarker = best.pl;
+    backend = best.name;
     return true;
-  } catch {
+  } catch (err) {
+    console.warn('Posenerkennung nicht verfügbar:', err);
     return false;
   }
 }
 
-/** Vergisst den Verlauf (MediaPipe verfolgt die Person sonst von Bild zu Bild weiter). */
-export function resetTracking() {
-  try {
-    pose?.reset();
-  } catch {}
+/** Mittlere Dauer einer Erkennung in ms (nach einem Aufwärmlauf). */
+function benchmark(pl) {
+  const c = makeCanvas(270, 480);
+  const x = c.getContext('2d');
+  x.fillStyle = '#888';
+  x.fillRect(0, 0, 270, 480);
+  pl.detect(c);
+  const t0 = performance.now();
+  for (let i = 0; i < 3; i++) pl.detect(c);
+  return (performance.now() - t0) / 3;
 }
 
-// MediaPipe verarbeitet immer nur ein Bild. Aufrufe (Scan, Kamera-Prüfung) laufen nacheinander.
-let queue = Promise.resolve();
-
-/** Körperpunkte in einem Bild, Video oder Canvas; null, wenn keine Person erkannt wurde. */
-export function detect(src) {
-  const r = queue.then(() => detectNow(src));
-  queue = r.catch(() => {});
-  return r;
+/** Körperpunkte in einem Bild, Video oder Canvas; null, wenn keine Person erkannt wurde. Synchron. */
+export function detectNow(src) {
+  if (!landmarker) return null;
+  return landmarker.detect(src).landmarks?.[0] || null;
 }
 
-async function detectNow(src) {
-  if (!pose) return null;
-  const r = await new Promise((resolve, reject) => {
-    resolveResult = resolve;
-    pose.send({ image: src }).catch(reject);
-  });
-  return r.poseLandmarks || null;
+/** Wie detectNow, als Promise (Fehler landen im catch des Aufrufers). */
+export async function detect(src) {
+  return detectNow(src);
 }
 
 // ---------- Pose-Fingerabdruck
