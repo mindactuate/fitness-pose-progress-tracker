@@ -124,11 +124,24 @@ export const mul = (A, B) => [
   A[1] * B[4] + A[3] * B[5] + A[5],
 ];
 
+/**
+ * Rumpflänge (Schulter- bis Hüftmitte) für Ausschnitt und Feinkorrektur. Sobald du im Editor
+ * Punkte verschiebst, merkt sich die App die Länge davor (frameT). Sonst würde der Ausschnitt
+ * springen, etwa wenn die grünen Punkte als eigener Bezugspunkt auf der Brust landen.
+ */
+export function torsoLength(e) {
+  if (e.frameT) return e.frameT;
+  const P = e.pts, sm = mid(P.ls, P.rs), hm = mid(P.lh, P.rh);
+  const t = dist(sm, hm);
+  // Hüfte schon verschoben, aber ohne gemerkte Länge (Fassung davor): aus der Schulterbreite schätzen
+  if (e.moved?.lh || e.moved?.rh) return Math.max(t, 1.6 * dist(P.ls, P.rs));
+  return t;
+}
+
 /** Bezugsrahmen der Referenz: Schulter- und Hüftmitte, Rumpflänge T, Rumpfmitte C. */
 export function frameOf(ref) {
   const B = ref.pts, sm = mid(B.ls, B.rs), hm = mid(B.lh, B.rh);
-  const T = Math.max(20, Math.hypot(hm[0] - sm[0], hm[1] - sm[1]));
-  return { sm, hm, T, C: mid(sm, hm) };
+  return { sm, hm, T: Math.max(20, torsoLength(ref)), C: mid(sm, hm) };
 }
 
 /** Feinkorrektur als Matrix: um die Rumpfmitte skalieren/drehen, in Rumpflängen verschieben. */

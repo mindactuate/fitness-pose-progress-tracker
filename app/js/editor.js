@@ -2,7 +2,7 @@
 
 import { $, status, esc, fmtDate, fmtNum } from './util.js';
 import { state, loadImage, putEntry, deleteEntry, reload } from './store.js';
-import { KEYS, render, matrixOf, frameOf, isBackView, pointNames, groupOf } from './align.js';
+import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointNames, groupOf } from './align.js';
 import { selectedEntries, renderOptions, droppedText } from './compare.js';
 import { on, emit } from './events.js';
 
@@ -183,6 +183,7 @@ function onPointerDown(e) {
   }
   if (!best) return;
   drag = { k: best, ox: P[best][0] * view.sc - x, oy: P[best][1] * view.sc - y };
+  if (entry.frameT == null) entry.frameT = torsoLength(entry); // Ausschnitt bleibt, wie er war
   entry.moved = { ...entry.moved, [best]: true }; // selbst gesetzt: zählt auch, wenn als verdeckt gemeldet
   ed.setPointerCapture(e.pointerId);
   drawPoints();

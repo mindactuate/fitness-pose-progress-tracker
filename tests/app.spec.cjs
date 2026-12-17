@@ -370,3 +370,45 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
   await expect(page.locator('#warn')).not.toContainText('Hüfte');
   await expect(page.locator('#edWhy')).toBeHidden();
 });
+
+test('Punkte im Editor verschieben ändert den Bildausschnitt nicht', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Vorne 2', '#557799');
+  await page.locator('#date').fill('2025-12-08');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  await page.setInputFiles('#file', { name: 'b.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#995577') });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  await page.locator('#extraRows [data-xi="0"]').fill('Vorne 2');
+  await page.locator('#extraRows [data-xadd="0"]').click();
+  await page.locator('#date').fill('2025-12-14');
+  await saveSelection(page);
+
+  const frame = () =>
+    page.evaluate(async () => {
+      const store = await import(new URL('js/store.js', location.href).href);
+      const align = await import(new URL('js/align.js', location.href).href);
+      const ref = store.state.entries.filter((e) => e.pose === 'Vorne 2').sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+      return { T: align.frameOf(ref).T, lh: ref.pts.lh, ls: ref.pts.ls, W: ref.W, moved: ref.moved || null };
+    });
+  const before = await frame();
+
+  // Referenz im Editor öffnen und die linke Hüfte auf Brusthöhe ziehen (wie „Hüfte auf die Brustwarzen“)
+  await page.locator('#openEd').click();
+  await page.locator('#edSel').selectOption({ index: 1 });
+  await expect.poll(() => canvasHasContent(page, '#ed')).toBe(true);
+  const box = await page.locator('#ed').boundingBox();
+  const sc = box.width / before.W;
+  const from = [box.x + before.lh[0] * sc, box.y + before.lh[1] * sc];
+  const toY = box.y + (before.ls[1] + (before.lh[1] - before.ls[1]) * 0.3) * sc;
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(from[0], (from[1] + toY) / 2, { steps: 4 });
+  await page.mouse.move(from[0], toY, { steps: 4 });
+  await page.mouse.up();
+
+  await expect.poll(async () => (await frame()).moved).toEqual({ lh: true });
+  const after = await frame();
+  expect(after.lh[1]).toBeLessThan(before.lh[1] - 10);
+  expect(after.T).toBeCloseTo(before.T, 5);
+});

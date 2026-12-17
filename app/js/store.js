@@ -9,6 +9,7 @@
 //   pts   Körperpunkte in Pixeln {nose, ls, rs, lh, rh, navel}: [x, y]
 //   pv    Sichtbarkeit dieser Punkte laut MediaPipe {nose, …}: 0–1 (fehlt bei alten Einträgen)
 //   moved Punkte, die du im Editor selbst gesetzt hast {lh: true, …}
+//   frameT Rumpflänge vor dem ersten Verschieben (hält den Ausschnitt fest)
 //   view  'front' | 'back' (Gesicht sichtbar oder nicht; fehlt bei alten Einträgen)
 //   desc  Pose-Fingerabdruck (siehe detect.js) oder null
 //   adj   Feinkorrektur {s, dx, dy, r}
