@@ -101,6 +101,7 @@ async function drawNow() {
   renderPointChoice(isBackView(ref));
   const r = await render($('out'), list, ref, how, opts);
   if (seq !== drawSeq) return; // inzwischen neuer Auftrag
+  $('out').dataset.lines = opts.lines ? r.guideGroups.join(' ') : '';
   showWarnings(L, ref, r.fr, opts.rotate);
   showTransformText(list[0], ref, r.fr, opts.rotate);
   $('shot').hidden = true;

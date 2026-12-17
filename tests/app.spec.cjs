@@ -505,6 +505,50 @@ test('Punkte im Editor verschieben ändert den Bildausschnitt nicht', async ({ p
   const after = await frame();
   expect(after.lh[1]).toBeLessThan(before.lh[1] - 10);
   expect(after.T).toBeCloseTo(before.T, 5);
+
+  // Punkte zurücksetzen: selbst gesetzte Punkte und gemerkter Ausschnitt fallen weg
+  await page.locator('#edResetPts').click();
+  await expect(page.locator('#st')).toContainText('Punkte zurückgesetzt');
+  const reset = await frame();
+  expect(reset.moved).toBeNull();
+  expect(reset.lh).toEqual(before.lh);
+  expect(reset.T).toBeCloseTo(before.T, 5);
+});
+
+test('rote Hilfslinien nur an den Punkten, nach denen ausgerichtet wird', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Vorne 3', '#557799');
+  await page.locator('#date').fill('2025-12-08');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  await page.setInputFiles('#file', { name: 'b.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#995577') });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  await page.locator('#extraRows [data-xi="0"]').fill('Vorne 3');
+  await page.locator('#extraRows [data-xadd="0"]').click();
+  await page.locator('#date').fill('2025-12-14');
+  await saveSelection(page);
+  // Testbild ohne Person: Schultern und geschätzter Bauchnabel
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls navel');
+  await page.locator('#use [data-k=navel]').uncheck();
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls');
+  await page.locator('#use [data-k=navel]').check();
+
+  // Brustwarzen und Bauchnabel in beiden Bildern: Linien dort, nicht mehr an den Schultern
+  await page.evaluate(async () => {
+    const store = await import(new URL('js/store.js', location.href).href);
+    for (const e of store.state.entries.filter((x) => x.pose === 'Vorne 3')) {
+      const [l, r] = [e.pts.ls, e.pts.rs];
+      e.pts = { ...e.pts, nl: [l[0] + 20, l[1] + 40], nr: [r[0] - 20, r[1] + 40], navel: [(l[0] + r[0]) / 2, l[1] + 140] };
+      e.pv = { nl: 1, nr: 1, navel: 1 };
+      await store.putEntry(e);
+    }
+    await store.reload();
+  });
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', 'nl navel');
+  await page.locator('#use [data-k=navel]').uncheck();
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', 'nl');
+  await page.locator('#lines').uncheck();
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', '');
 });
 
 test('Rücken: Merkpunkte setzen, im anderen Bild vorschlagen und bestätigen', async ({ page }) => {

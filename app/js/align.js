@@ -258,6 +258,9 @@ export async function render(cv, list, ref, how, opts) {
   x.imageSmoothingEnabled = true;
   x.imageSmoothingQuality = 'high';
   const mats = list.map((e) => matrixOf(e, ref, fr, rotate));
+  // Hilfslinien nur auf Höhe der Punkte, nach denen gerade ausgerichtet wird
+  const aligned = mats.filter((m, j) => list[j] !== ref);
+  const guideGroups = [...new Set((aligned.length ? aligned : mats).flatMap((m) => m.keys).map(groupOf))];
 
   const draw = (j, px, py, alpha, clipW = PW) => {
     const im = ims[j];
@@ -285,11 +288,14 @@ export async function render(cv, list, ref, how, opts) {
     x.strokeStyle = 'rgba(232,37,26,.85)';
     x.lineWidth = 2;
     // Linien auf Höhe der gewählten Punkte der Referenz
-    const back = isBackView(ref), P = ref.pts;
-    const ys = [fr.sm[1]];
-    if (isOn('lh')) ys.push(fr.hm[1]);
-    if (!back && isOn('nl') && P.nl && P.nr) ys.push((P.nl[1] + P.nr[1]) / 2);
-    for (const k of back ? ['m1', 'm2', 'nose'] : ['navel', 'nose']) if (isOn(k) && P[k]) ys.push(P[k][1]);
+    const P = ref.pts, ys = [];
+    for (const g of guideGroups) {
+      if (g === 'ls') ys.push(fr.sm[1]);
+      else if (g === 'lh') ys.push(fr.hm[1]);
+      else if (g === 'nl') ys.push((P.nl[1] + P.nr[1]) / 2);
+      else if (g === 'm1') ys.push(P.m1[1], P.m2[1]);
+      else if (P[g]) ys.push(P[g][1]);
+    }
     for (const y of ys) {
       const yy = py + TOP + K * (y - y0);
       x.beginPath();
@@ -324,5 +330,5 @@ export async function render(cv, list, ref, how, opts) {
     label(fmtDate(list[1].date), 0, 0, 'right');
     guides(0, 0, PW);
   }
-  return { mats, fr };
+  return { mats, fr, guideGroups };
 }
