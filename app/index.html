@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Nur eigene Dateien laden und nur mit dem eigenen Server sprechen: Bilder verlassen das Gerät nicht -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://odml.pa.googleapis.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Körper-Verlauf</title>
+<title>Pose Progress</title>
 <meta name="description" content="Fortschrittsfotos aus Progress-Videos: pro Pose das beste Bild finden und alle Termine im gleichen Maßstab vergleichen. Die Auswertung läuft im Browser, Bilder werden nicht hochgeladen.">
 <meta name="theme-color" content="#d5dbe0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16191c" media="(prefers-color-scheme: dark)">
@@ -13,7 +13,7 @@
 <link rel="icon" href="icons/favicon-48.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Körper-Verlauf">
+<meta name="apple-mobile-web-app-title" content="Pose Progress">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/base.css">
@@ -25,7 +25,8 @@
 <body>
 
 <header class="wrap">
-  <h1>Körper-Verlauf</h1>
+  <h1>Pose Progress</h1>
+  <p class="sub">Fitness Pose Progress Tracker</p>
   <p>Progress-Video aufnehmen oder laden, pro Pose das beste Bild wählen und alle Termine einer Pose im gleichen Maßstab vergleichen. Deine Bilder bleiben auf diesem Gerät.</p>
   <p class="notice" id="telemetryNote">Hinweis: Die Posenerkennung (Google MediaPipe) sendet Nutzungsstatistiken an Google, ohne Bilder. <button class="link" data-goto="privacy">Details</button></p>
   <button id="install" hidden>Als App installieren</button>
@@ -47,6 +48,7 @@
       <p id="meta" class="hint"></p>
       <div class="prog"><i id="bar"></i></div>
       <p id="scanTx" class="hint"></p>
+      <button class="go" id="scanUnblock" hidden>Video laden</button>
       <div id="vscan"></div>
     </div>
   </section>

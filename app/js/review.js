@@ -38,8 +38,8 @@ function poseRow(p, counts) {
   counts[st]++;
   const photo = session.source?.image;
   const head =
-    `${last ? `<img class="refimg" src="${thumbUrl(last)}" alt="">` : ''}${esc(p)} ${BADGE[st]} ` +
-    `<small>${n ? plural(n, 'Bild', 'Bilder') + ' bisher' : 'noch leer'}</small>`;
+    `${last ? `<img class="refimg" src="${thumbUrl(last)}" alt="">` : ''}<span class="phead">${esc(p)} ${BADGE[st]} ` +
+    `<small>${n ? plural(n, 'Bild', 'Bilder') + ' bisher' : 'noch leer'}</small></span>`;
   if (!P.cands.length) {
     return `<div class="prow2 slim" data-row="${esc(p)}"><h3>${head}${photo ? '' : ` <button data-own="${esc(p)}">Selbst wählen</button>`}</h3></div>`;
   }

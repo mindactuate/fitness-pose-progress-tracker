@@ -9,7 +9,7 @@
 
 import { $, status, isoDay, drawScaled, makeCanvas, prefersReducedMotion } from './util.js';
 import { detectNow, descriptor, distance, distanceToExamples, ruleGuess, sharpness, isReady } from './detect.js';
-import { video, seek, openVideo, releaseVideo, readVideoMeta, placeVideo, slowSeeking, playThrough } from './video.js';
+import { video, seek, openVideo, releaseVideo, readVideoMeta, placeVideo, slowSeeking, playThrough, startLoading } from './video.js';
 import { state, examplesOf } from './store.js';
 import { session, resetSession, pickOf } from './session.js';
 import { candidateFrom, captureFrame } from './frames.js';
@@ -95,11 +95,16 @@ function showProgress(fraction, text) {
   if (text != null) $('scanTx').textContent = text;
 }
 
+// Die Auswertung hat drei Schritte; oben steht immer, welcher gerade läuft.
+const STEPS = ['Video öffnen', 'Posen suchen', 'Beste Bilder holen'];
+const showStep = (i) => status(`Schritt ${i} von 3: ${STEPS[i - 1]} …`);
+
 async function scanVideo(file) {
   session.scanning = true;
   $('scan').hidden = false;
+  $('scanUnblock').hidden = true;
   showProgress(0, '');
-  status('Lese Video …');
+  showStep(1);
 
   // Aufnahmedatum und Objektiv aus den Metadaten (iPhone), sonst Dateidatum
   const meta = await readVideoMeta(file);
@@ -112,9 +117,22 @@ async function scanVideo(file) {
   }${session.lens ? ' · ' + session.lens : ''}`;
 
   placeVideo('scan');
-  status('Bereite Video vor …');
-  const opened = await openVideo(file, (s) => showProgress(null, `Video wird geöffnet … ${s} s`), meta);
+  video.controls = false; // während der Auswertung nichts zum Antippen anbieten
+  const big = file.size > 100e6;
+  const opened = await openVideo(file, {
+    meta,
+    onWait: (s) =>
+      $('scanUnblock').hidden &&
+      showProgress(null, `Video wird geladen … ${s} s` + (big && s > 2 ? ' (große Videos brauchen etwas)' : '')),
+    onStalled: () => {
+      $('scanUnblock').hidden = false;
+      showProgress(null, 'Dein Browser lädt das Video erst nach einem Tipp.');
+      status('Tippe auf „Video laden“, um die Auswertung zu starten.');
+    },
+  });
+  $('scanUnblock').hidden = true;
   if (!opened.ok) {
+    video.controls = true;
     status('Das Video ließ sich im Browser nicht öffnen.', true);
     showProgress(null, opened.message);
     session.scanning = false;
@@ -126,16 +144,19 @@ async function scanVideo(file) {
 
   if (!isReady()) {
     status('Ohne Posenerkennung: wähle die Bilder mit „Selbst wählen“.', true);
+    video.controls = true;
     for (const p of state.poses) pickOf(p);
     session.scanning = false;
     showReview();
     return;
   }
 
+  showStep(2);
   const samples = await sampleVideo(duration);
   const held = findHeldPoses(samples);
   const plan = suggestionsPerPose(samples, held);
   const extras = unmatchedHeldPoses(held, plan);
+  showStep(3);
   await captureSuggestions(plan, extras, duration);
 
   const found = [...session.picks.values()].filter((x) => x.cands.length).length;
@@ -143,6 +164,7 @@ async function scanVideo(file) {
     found == 1 ? '' : 'n'
   } · ${session.extras.length} weitere`);
   status('Fertig. Prüfe die Vorschläge.');
+  video.controls = true;
   session.scanning = false;
   showReview();
   $('res').scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -175,7 +197,7 @@ async function sampleVideo(duration) {
     const rest = p > 0.05 ? Math.round(elapsed / p - elapsed) : null;
     showProgress(
       p * 0.8,
-      `Analysiere … ${Math.round(p * 100)} %` +
+      `Posen suchen … ${Math.round(p * 100)} %` +
         (rest != null ? ` · noch etwa ${rest < 60 ? rest + ' s' : Math.round(rest / 60) + ' min'}` : '') +
         (slowSeeking() ? ' · das Springen im Video ist hier langsam' : ''),
     );
@@ -314,7 +336,7 @@ async function captureSuggestions(plan, extras, duration) {
     const key = Math.round(t * 4);
     if (!cache.has(key)) cache.set(key, await captureFrame(t, duration, true));
     done++;
-    showProgress(0.8 + (0.2 * done) / Math.max(1, total), `Hole die besten Bilder … ${done} von ${total}`);
+    showProgress(0.8 + (0.2 * done) / Math.max(1, total), `Beste Bilder holen … ${done} von ${total}`);
     return cache.get(key);
   };
 

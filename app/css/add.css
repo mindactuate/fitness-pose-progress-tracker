@@ -11,12 +11,19 @@
 }
 
 /* Fortschrittsbalken */
+/* Fortschritt der Auswertung: gleichmäßige Abstände zwischen Angaben, Balken, Text, Video */
+#scan { display: grid; gap: 8px; margin-top: 14px; }
+#scan > * { margin: 0; }
+#scanUnblock { justify-self: start; }
 .prog { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
 .prog i { display: block; height: 100%; width: 0; background: var(--red); }
 
 /* Das Video-Element wird zwischen Scan- und Auswahlbereich verschoben */
 #vid { width: 100%; background: #000; border-radius: 10px; display: block; max-height: 34vh; }
 #vslot #vid { max-height: 58vh; }
+/* Solange das Video noch lädt, keinen leeren schwarzen Kasten zeigen (bleibt aber im DOM,
+   damit iOS es nach einem Tipp abspielen darf). */
+#vid.loading { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 /* Parkplatz, solange das Video nirgends gezeigt wird (muss für iOS im Dokument bleiben) */
 #vhold { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; overflow: hidden; pointer-events: none; }
 
@@ -63,12 +70,13 @@
 /* Vorschläge je Pose */
 #sum { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-weight: 600; margin: 8px 0; }
 .prow2 { border-top: 1px solid var(--line); padding: 12px 0; }
-.prow2 h3 { font-size: 19px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prow2 h3 { font-size: 19px; display: flex; align-items: center; gap: 10px; }
+.phead { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
 .prow2 h3 small { font: 500 13px Inter; color: var(--mute); }
 .prow2.check { border-left: 4px solid var(--amber); padding-left: 10px; }
 .prow2.slim { padding: 8px 0; }
 .prow2.slim h3 { font-size: 16px; }
-.prow2.slim h3 button { margin-left: auto; font-size: 14px; }
+.prow2.slim h3 button { margin-left: auto; flex: none; font-size: 14px; padding: 8px 12px; }
 .prow2 .scroll { margin-top: 8px; }
 .refimg { width: 34px; height: 60px; object-fit: cover; border-radius: 5px; background: #000; }
 .badge {

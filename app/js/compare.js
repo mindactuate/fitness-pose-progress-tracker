@@ -164,7 +164,7 @@ function togglePlay() {
 
 function savePng() {
   $('out').toBlob(async (blob) => {
-    const ok = blob && (await shareOrDownload('Koerper-Verlauf.png', blob));
+    const ok = blob && (await shareOrDownload('Pose-Progress.png', blob));
     if (!ok) {
       // Notlösung: Bild anzeigen, zum Gedrückthalten und Sichern
       const im = $('shot');
