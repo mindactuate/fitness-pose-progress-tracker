@@ -29,7 +29,7 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
      - **Von vorne: Brustwarzen und Bauchnabel.** Die App findet sie selbst.
      - **Von hinten: zwei Merkpunkte**, die du einmal auf zwei markante, einzeln stehende Leberflecke setzt (einen oben, einen unten am Rücken). In jedem weiteren Bild schlägt die App die Stelle vor; du tippst den Punkt zum Bestätigen an oder ziehst ihn zurecht.
    - Fehlen diese Punkte (nicht gefunden, verdeckt, Merkpunkte noch nicht gesetzt), richtet die App nach den Schultern aus und sagt es dir. Sind die erkannten Schultern offensichtlich falsch (schmaler als die Hüfte), weist sie darauf hin.
-   - Weitere Punkte wählst du unter „Ausrichtung bearbeiten“ bei „Ausrichten nach“: Hüfte und Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken). Sie zählen nur, wenn sie zu den Ankern passen.
+   - Weitere Punkte wählst du unter „Ausrichtung bearbeiten“ bei „Ausrichten nach“: Hüfte und Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken). Sie zählen nur, wenn sie zu den Ankern passen. Die Auswahl gilt je Pose und bleibt gespeichert, auch in der Sicherung.
    - Unter „Ausrichtung bearbeiten“ siehst du die Punkte und ziehst sie an die richtige Stelle; blasse Punkte zählen gerade nicht. „Punkte zurücksetzen“ erkennt alle Punkte des Bildes neu, wie beim Speichern; selbst gesetzte Punkte und Merkpunkte fallen dabei weg.
    - Die roten Hilfslinien liegen auf Höhe der Punkte, nach denen gerade ausgerichtet wird.
    - Warum diese Punkte: An echten Progress-Bildern (je drei von vorne und hinten, jedes gegen jedes) lagen Leberflecke nach der Ausrichtung über Brustwarzen und Bauchnabel im Mittel 1,9 % der Schulterbreite auseinander (höchstens 2,4 %), über die erkannten Schultern 6–8 % (bis 15 %). Mehr geht kaum: Selbst eine Ausrichtung direkt an den Messpunkten ließ 1,2–1,8 % übrig, den Rest machen Haltung und Kameraperspektive. Von hinten scheiterte jede automatische Variante an mindestens einem Bild; zwei von Hand gesetzte Leberflecke passten dagegen in allen Paaren.
@@ -139,6 +139,7 @@ Die Schwellen stehen kommentiert oben in `js/scan.js`.
 IndexedDB-Datenbank `koerper-verlauf` (Name aus der Zeit, als die App „Körper-Verlauf“ hieß; bleibt, damit gespeicherte Bilder erhalten bleiben), Version 1:
 
 - `meta` / `poses`: Liste der Posennamen in Anzeigereihenfolge.
+- `meta` / `pointChoices`: Auswahl „Ausrichten nach“ je Pose, z. B. `{"Vorne locker": {"nl": true, "navel": false, "nose": true}}`. Fehlende Gruppen bekommen den Standard (Brustwarzen, Bauchnabel, Merkpunkte, Schultern an; Hüfte, Halsgrube aus).
 - `entries`: ein Eintrag pro gespeichertem Bild.
 
 ```js
