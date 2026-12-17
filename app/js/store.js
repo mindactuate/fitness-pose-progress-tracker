@@ -130,6 +130,8 @@ export async function openStore() {
   } catch {}
   const poses = await getMeta('poses').catch(() => null);
   if (Array.isArray(poses) && poses.length) state.poses = poses;
+  const choices = await getMeta('pointChoices').catch(() => null);
+  if (choices && typeof choices === 'object') pointChoices = choices;
 }
 
 /** Einträge neu laden, Indizes aufbauen und alle Ansichten benachrichtigen. */
@@ -162,6 +164,15 @@ export function examplesOf(pose) {
 
 export const savePoses = () => setMeta('poses', state.poses);
 
+/** Auswahl „Ausrichten nach“ je Pose: {Pose: {Gruppe: an/aus}} */
+let pointChoices = {};
+export const pointChoiceOf = (pose) => pointChoices[pose] || {};
+export async function setPointChoice(pose, choice) {
+  if (!pose) return;
+  pointChoices = { ...pointChoices, [pose]: { ...choice } };
+  await setMeta('pointChoices', pointChoices);
+}
+
 /** Legt eine Pose an, falls es sie noch nicht gibt. Gibt true zurück, wenn neu. */
 export async function addPose(name) {
   if (!name || state.poses.includes(name)) return false;
@@ -174,6 +185,11 @@ export async function renamePose(from, to) {
   const i = state.poses.indexOf(from);
   if (i < 0 || !to || state.poses.includes(to)) return false;
   state.poses[i] = to;
+  if (pointChoices[from]) {
+    const { [from]: c, ...rest } = pointChoices;
+    pointChoices = { ...rest, [to]: c };
+    await setMeta('pointChoices', pointChoices);
+  }
   for (const e of entriesOf(from)) {
     e.pose = to;
     await putEntry(e);
@@ -188,6 +204,11 @@ export async function deletePose(name) {
   for (const e of entriesOf(name)) await deleteEntry(e.id).catch(() => {});
   state.poses = state.poses.filter((p) => p !== name);
   await savePoses();
+  if (pointChoices[name]) {
+    const { [name]: _, ...rest } = pointChoices;
+    pointChoices = rest;
+    await setMeta('pointChoices', pointChoices);
+  }
   emit('pose:deleted', { pose: name });
   await reload();
 }
@@ -292,7 +313,7 @@ export async function backupBlob() {
     entries.push({ ...rest, img: path });
     files.push({ name: path, data: img instanceof Blob ? img : img.buf });
   }
-  const data = { app: BACKUP_APP, version: 2, poses: state.poses, entries };
+  const data = { app: BACKUP_APP, version: 2, poses: state.poses, pointChoices, entries };
   return zipBlob([{ name: BACKUP_JSON, data: JSON.stringify(data, null, 1) }, ...files]);
 }
 
@@ -317,6 +338,10 @@ export async function restoreBackup(file) {
   if (!BACKUP_APPS.includes(data.app)) throw new Error('keine Sicherung');
   for (const p of data.poses || []) if (!state.poses.includes(p)) state.poses.push(p);
   await savePoses();
+  if (data.pointChoices && typeof data.pointChoices === 'object') {
+    pointChoices = { ...data.pointChoices, ...pointChoices }; // eigene Auswahl im Browser hat Vorrang
+    await setMeta('pointChoices', pointChoices);
+  }
   let n = 0;
   for (const x of data.entries || []) {
     let blob;

@@ -1,8 +1,8 @@
 // Ausrichtungs-Editor: Punkte im Bild verschieben (mit Lupe) und Feinkorrektur per Regler.
 
 import { $, status, esc, fmtDate, fmtNum } from './util.js';
-import { state, loadImage, putEntry, deleteEntry, reload, entriesOf } from './store.js';
-import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointHelp, groupOf, groupsFor, ordered } from './align.js';
+import { state, loadImage, putEntry, deleteEntry, reload, entriesOf, setPointChoice } from './store.js';
+import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointHelp, groupOf, groupsFor, ordered, currentChoice } from './align.js';
 import { snapToSpot } from './skin.js';
 import { pointsOf } from './frames.js';
 import { guessPoints } from './detect.js';
@@ -84,6 +84,7 @@ async function placeMarks() {
     await save();
   }
   for (const K of KEYS) if (groupOf(K.k) === 'm1') K.on = true;
+  await setPointChoice(entry.pose, currentChoice());
   redrawCompare();
 }
 

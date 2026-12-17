@@ -35,6 +35,16 @@ export const KEYS = [
   { k: 'nose', c: '#e8251a', on: false },
 ];
 const isOn = (k) => !!KEYS.find((K) => K.k === k)?.on;
+const DEFAULT_ON = Object.fromEntries(KEYS.map((K) => [K.k, K.on]));
+
+/**
+ * Auswahl „Ausrichten nach“ als {Gruppe: an/aus}, z. B. {nl: true, lh: false}. Sie gilt je Pose
+ * und wird gespeichert (store.pointChoiceOf); fehlende Gruppen bekommen den Standard.
+ */
+export function setChoice(choice = {}) {
+  for (const K of KEYS) K.on = choice[groupOf(K.k)] ?? DEFAULT_ON[K.k];
+}
+export const currentChoice = () => Object.fromEntries(KEYS.filter((K) => groupOf(K.k) === K.k).map((K) => [K.k, K.on]));
 
 /** Punktgruppen je Ansicht, in der Reihenfolge für Auswahl und Editor. */
 export const groupsFor = (back) => (back ? ['m1', 'ls', 'lh', 'nose'] : ['nl', 'navel', 'ls', 'lh', 'nose']);

@@ -2,8 +2,8 @@
 // (nebeneinander, Wischen, Überblenden, Verlauf), Hinweise zur Ausrichtung, PNG sichern.
 
 import { $, status, esc, fmtDate, fmtSeconds, fmtNum, shareOrDownload } from './util.js';
-import { state, entriesOf, thumbUrl } from './store.js';
-import { KEYS, render, matrixOf, hasAdjustment, isBackView, pointNames, groupOf, groupsFor } from './align.js';
+import { state, entriesOf, thumbUrl, pointChoiceOf, setPointChoice } from './store.js';
+import { KEYS, render, matrixOf, hasAdjustment, isBackView, pointNames, groupOf, groupsFor, setChoice, currentChoice } from './align.js';
 import { on, emit } from './events.js';
 import { whenShown, isShown } from './views.js';
 import { attachZoom } from './zoom.js';
@@ -103,6 +103,7 @@ async function drawNow() {
     list = L.length > 1 ? [L[0], ref] : [ref, ref];
     how = cmp.mode;
   }
+  usePoseChoice(cmp.pose);
   const opts = renderOptions();
   renderPointChoice(isBackView(ref));
   if (fs.open) {
@@ -226,6 +227,15 @@ function savePng() {
 
 // ---------- Ereignisse
 
+/** Gespeicherte Auswahl „Ausrichten nach“ der Pose übernehmen (nur beim Wechsel der Pose). */
+let choiceFor;
+function usePoseChoice(pose) {
+  if (choiceFor === pose) return;
+  choiceFor = pose;
+  setChoice(pointChoiceOf(pose));
+  shownChoice = null; // Häkchen neu zeichnen
+}
+
 /** Auswahl „Ausrichten nach“ (Namen je nach Ansicht: von hinten Nacken statt Halsgrube). */
 let shownChoice = null;
 function renderPointChoice(back) {
@@ -294,6 +304,7 @@ export function initCompare() {
   $('use').addEventListener('change', (e) => {
     const k = e.target.dataset.k;
     for (const K of KEYS) if (groupOf(K.k) === k) K.on = e.target.checked;
+    setPointChoice(cmp.pose, currentChoice());
     scheduleDraw();
   });
 

@@ -698,6 +698,46 @@ test('Vollbild: alle Termine in einer Zeile, hochkant gedreht, Zoom und Schließ
   await expect(page.locator('#fs')).toBeHidden();
 });
 
+test('Auswahl „Ausrichten nach“ bleibt je Pose gespeichert, auch nach dem Neuladen', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Arme vorne', '#557799');
+  await page.locator('#date').fill('2025-12-08');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  await page.setInputFiles('#file', { name: 'b.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#995577') });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  await page.locator('#extraRows [data-xi="0"]').fill('Arme vorne');
+  await page.locator('#extraRows [data-xadd="0"]').click();
+  await page.locator('#date').fill('2025-12-14');
+  await saveSelection(page);
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls navel');
+  await page.locator('#openEd').click();
+  await page.locator('#use [data-k=navel]').uncheck();
+  await page.locator('#use [data-k=nose]').check();
+  // Testbild ohne Person: Schultern und Halsgrube passen zueinander
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls nose');
+
+  // zweite Pose: dort gilt der Standard
+  await page.locator('[data-v=add]').click();
+  await addPhotoAsNewPose(page, 'Andere Pose', '#775533');
+  await saveSelection(page);
+  await page.locator('#poseTabs button', { hasText: 'Andere Pose' }).click();
+  await page.locator('#openEd').click();
+  await expect(page.locator('#use [data-k=navel]')).toBeChecked();
+  await expect(page.locator('#use [data-k=nose]')).not.toBeChecked();
+
+  await page.reload();
+  await expect(page.locator('#st')).toHaveText('Bereit.', { timeout: 60_000 });
+  await page.locator('[data-v=cmp]').click();
+  await page.locator('#poseTabs button', { hasText: 'Arme vorne' }).click();
+  await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls nose');
+  await page.locator('#openEd').click();
+  await expect(page.locator('#use [data-k=navel]')).not.toBeChecked();
+  await expect(page.locator('#use [data-k=nose]')).toBeChecked();
+  await page.locator('#poseTabs button', { hasText: 'Andere Pose' }).click();
+  await expect(page.locator('#use [data-k=navel]')).toBeChecked();
+});
+
 test('Rücken: Merkpunkte setzen, im anderen Bild vorschlagen und bestätigen', async ({ page }) => {
   await openApp(page);
   await addPhotoAsNewPose(page, 'Rücken 3', '#557799');
