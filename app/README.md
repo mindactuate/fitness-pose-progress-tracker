@@ -12,7 +12,7 @@ Alles läuft im Browser. Es gibt keinen Server und keine Anfragen an Drittanbiet
    - Mit dem Selbstauslöser (5 oder 10 s) hast du Zeit, dich hinzustellen.
    - Halte jede Pose etwa 3 Sekunden.
 
-   Alternativ lädst du über „Progress-Video wählen“ ein Video oder Foto aus der Galerie.
+   Alternativ lädst du über „Progress-Video wählen“ ein Video oder Foto aus der Galerie. Auf Android geht es auch direkt aus der Galerie: Video teilen → Körper-Verlauf (wenn die App installiert ist).
 2. **Prüfen.** Nach dem Scan zeigt die App pro Pose ihre Vorschläge.
    - „✓ sicher“: schon ausgewählt.
    - „Bitte prüfen“: Tippe auf das passende Bild.
@@ -32,7 +32,9 @@ Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer er
 - Ganzer Körper im Bild, Handy auf Hüfthöhe und gerade.
 - Zwischen zwei Posen kurz bewegen, damit die App die Abschnitte trennen kann.
 
-**Daten sichern.** Die Bilder liegen in der Datenbank des Browsers (IndexedDB). Safari auf iOS kann sie bei Platzmangel oder nach längerer Nichtbenutzung löschen. Speichere deshalb unter „Posen & Daten“ ab und zu eine Sicherung.
+**Daten sichern.** Die Bilder liegen in der Datenbank des Browsers (IndexedDB). Safari auf iOS kann sie bei Platzmangel oder nach längerer Nichtbenutzung löschen. Speichere deshalb unter „Posen & Daten“ ab und zu eine Sicherung. Sie ist eine ZIP-Datei, in der deine Bilder als normale JPEG-Dateien liegen.
+
+**Als App installieren.** In Chrome, Edge und auf Android erscheint oben „Als App installieren“ (oder im Browser-Menü). Auf dem iPhone: Teilen → „Zum Home-Bildschirm“. Nach dem ersten Start funktioniert die App auch ohne Internet, samt Posenerkennung.
 
 ## Browser und Geräte
 
@@ -41,7 +43,10 @@ Die App ist für aktuelle Versionen von Chrome, Edge, Safari und Firefox gedacht
 - **Aufnahme:** Die App nimmt MP4, wenn der Browser es aufnehmen kann (Safari, neuere Chrome-Versionen), sonst WebM.
 - **PNG speichern:** Auf Touch-Geräten öffnet sich das Teilen-Menü, sonst wird die Datei heruntergeladen.
 
-Die Kamera braucht einen sicheren Kontext, also HTTPS oder `localhost`. Auf iOS kann das Springen im Video langsam sein (bis zu 2,5 s pro Bild). Dann dauert der Scan entsprechend länger, und die App sagt das an.
+- **Teilen an die App:** nur auf Android mit installierter App (Web Share Target). iOS bietet das für Web-Apps nicht an.
+- **Scan:** Die App spielt das Video stumm im Schnelldurchlauf ab und wertet dabei Bilder aus (`requestVideoFrameCallback`). Ältere Browser ohne diese Funktion springen Bild für Bild durchs Video. Das geht auch, ist aber vor allem auf iOS langsamer.
+
+Die Kamera braucht einen sicheren Kontext, also HTTPS oder `localhost`.
 
 ## Lokal starten
 
@@ -54,23 +59,29 @@ Dann http://localhost:8000 öffnen. Es gibt keinen Build-Schritt: Die Dateien in
 
 ## Aufbau
 
-    index.html        nur Markup, drei Ansichten: Hinzufügen, Vergleichen, Posen & Daten
-    css/              base.css (Grundlagen, Navigation, Handy-Anpassungen), add.css, compare.css, data.css
-    js/               ES-Module, Einstieg main.js
-    mp/               MediaPipe Pose 0.5.1675469404 (npm, unverändert), wird als klassisches Script geladen
-    fonts/            Inter und Inter Tight (variabel, nur lateinische Zeichen, SIL OFL)
+    index.html            nur Markup, drei Ansichten: Hinzufügen, Vergleichen, Posen & Daten
+    css/                  base.css (Grundlagen, Navigation, Handy-Anpassungen), add.css, compare.css, data.css
+    js/                   ES-Module, Einstieg main.js
+    sw.js                 Service Worker: Offline-Start, Annehmen geteilter Videos
+    manifest.webmanifest  App-Name, Icons, Teilen-Ziel
+    icons/                App-Icons
+    mp/                   MediaPipe Tasks Vision 0.10.35 und das Modell „Pose Landmarker (Full)“, siehe mp/README.md
+    fonts/                Inter und Inter Tight (variabel, nur lateinische Zeichen, SIL OFL)
+
+Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verbindungen zum eigenen Server. Selbst wenn eine Bibliothek etwas nach außen schicken wollte, würde der Browser es blockieren.
 
 ### Module
 
 | Modul | Aufgabe |
 | --- | --- |
-| `main.js` | startet alles: Datenbank öffnen, Ansichten und Module initialisieren, Modell laden |
+| `main.js` | startet alles: Datenbank öffnen, Module initialisieren, Modell laden; Service Worker, Installieren, geteilte Dateien |
 | `util.js` | DOM-Kurzformen, Formatierung, Canvas- und Blob-Helfer, Teilen/Herunterladen |
 | `events.js` | kleiner Event-Bus (`on`/`emit`), damit sich die Module nicht gegenseitig importieren |
 | `views.js` | Umschalten der drei Ansichten, `whenShown` für Arbeit erst beim Anzeigen |
 | `store.js` | IndexedDB, Posenliste, Bild- und Vorschaubild-Cache, Sicherung und Wiederherstellung |
-| `detect.js` | MediaPipe-Anbindung, Pose-Fingerabdruck, Abstände, Regeln, Schärfe, Punkte-Ausrichtung |
-| `video.js` | Video öffnen (inkl. iOS-/WebM-Sonderfälle), zuverlässiges Springen, Metadaten |
+| `zip.js` | ZIP schreiben (ohne Kompression) und lesen (auch mit Deflate) für die Sicherung |
+| `detect.js` | MediaPipe-Anbindung (Grafikkarte oder CPU), Pose-Fingerabdruck, Abstände, Regeln, Schärfe, Punkte-Ausrichtung |
+| `video.js` | Video öffnen (inkl. iOS-/WebM-Sonderfälle), Abtasten beim Abspielen, Springen, Bildrate, Metadaten |
 | `frames.js` | Einzelbild aus dem Video holen, schärfstes Nachbarbild suchen |
 | `scan.js` | Video abtasten → gehaltene Abschnitte → Vorschläge pro Pose; Fotos |
 | `session.js` | Zustand des aktuellen Videos: Quelle, Auswahl, weitere Posen |
@@ -85,16 +96,16 @@ Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander
 
 ## Wie die Erkennung funktioniert
 
-1. **Abtasten.** Das Video wird mit 2,5 bis 4 Bildern pro Sekunde in 480 px Breite gelesen. MediaPipe liefert pro Bild 33 Körperpunkte.
+1. **Abtasten.** Das Video läuft stumm im Schnelldurchlauf (bis 4-fach), und 2,5 bis 4 Bilder pro Sekunde Video werden in 480 px Breite ausgewertet. Die Geschwindigkeit passt sich an, damit die Erkennung mitkommt. MediaPipe (PoseLandmarker) liefert pro Bild 33 Körperpunkte. Beim Start misst die App, ob die Grafikkarte oder die CPU schneller ist, und nimmt die schnellere.
 2. **Fingerabdruck.** Aus 11 Punkten (Nase, Schultern, Ellbogen, Handgelenke, Hüften, Knie) wird ein Vektor relativ zur Rumpfmitte gebildet, gemessen in Rumpflängen und gewichtet mit der Sichtbarkeit der Punkte, dazu ein Wert für „Gesicht sichtbar“. Damit spielen Abstand zur Kamera und Position im Bild keine Rolle.
 3. **Gehaltene Abschnitte.** Ändert sich der Fingerabdruck von Bild zu Bild um weniger als `STILL = 0.08`, und das für mindestens 4 Bilder (etwa 1 s), gilt die Pose als gehalten. Ähnliche Abschnitte, die nah beieinander liegen, werden zusammengelegt.
-4. **Zuordnung.** Jeder Abschnitt wird mit den letzten 12 gespeicherten Bildern jeder Pose verglichen.
+4. **Zuordnung.** Der mittlere Fingerabdruck jedes Abschnitts wird mit den letzten 12 gespeicherten Bildern jeder Pose verglichen. Fehlen passende Abschnitte, kommen einzelne ruhige Bilder dazu (mit geglättetem Fingerabdruck). Weil die Erkennung von Bild zu Bild leicht schwankt, gelten Abstände, die sich um weniger als 0.03 unterscheiden, als gleich. Dann gewinnt der längere, danach der frühere Abschnitt. So liefert dasselbe Video bei jedem Scan dieselben Vorschläge.
    - Abstand unter 0.4: „sicher“
    - unter 0.6: „Bitte prüfen“
    - sonst „weitere Pose“
 
    Ohne gespeicherte Bilder greifen Regeln, und die Vorschläge sind immer „Bitte prüfen“.
-5. **Bestes Bild.** Um den gewählten Zeitpunkt werden ±2 Videobilder in voller Auflösung gelesen. Das schärfste (Laplace-Varianz) wird als JPEG mit 1440 px Breite gespeichert, dazu ein Vorschaubild mit 240 px.
+5. **Bestes Bild.** Um den gewählten Zeitpunkt werden ±2 Videobilder in voller Auflösung gelesen, mit der echten Bildrate des Videos (aus der MP4-Datei oder beim Abspielen gemessen). Das schärfste (Laplace-Varianz) wird als JPEG mit 1440 px Breite gespeichert, dazu ein Vorschaubild mit 240 px.
 6. **Ausrichtung.** Jedes Bild wird nach der Methode der kleinsten Quadrate über die gewählten Punkte auf die Referenz abgebildet (Skalierung, Verschiebung, optional Drehung), dazu kommt die Feinkorrektur. Der Körper wird dabei nicht verzerrt. Passen die Punkte danach schlecht (mittlere Abweichung über 5 % der Rumpflänge), erscheint eine Warnung.
 
 Die Schwellen stehen kommentiert oben in `js/scan.js`.
@@ -121,9 +132,19 @@ IndexedDB-Datenbank `koerper-verlauf`, Version 1:
 }
 ```
 
-Die Sicherung ist eine JSON-Datei mit `{app, version, poses, entries}`. Die Bilder stehen darin als Base64, die Vorschaubilder fehlen und werden beim Laden neu erzeugt.
+Die Sicherung ist eine ZIP-Datei:
+
+    sicherung.json        {app, version: 2, poses, entries}; in den Einträgen steht bei img der Pfad zum Bild
+    bilder/<id>.jpg       die Bilder in voller Größe
+
+Die Vorschaubilder sind nicht enthalten und werden nach dem Laden neu erzeugt. Ältere Sicherungen (eine JSON-Datei, Version 1, mit Bildern als Data-URL) lassen sich weiterhin laden.
+
+Der Service Worker legt drei Zwischenspeicher an:
+- `kv-app`: App-Dateien, zuerst aus dem Netz
+- `kv-assets-v1`: MediaPipe und Schriften, zuerst aus dem Speicher
+- `kv-geteilt`: kurz die zuletzt geteilte Datei
 
 ## Lizenzen
 
-- MediaPipe Pose: Apache 2.0 (Google)
+- MediaPipe Tasks Vision und das Pose-Landmarker-Modell: Apache 2.0 (Google). Bewusst Version 0.10.35: Ab 1.0 schickt die Bibliothek Nutzungsmetriken an Google.
 - Inter und Inter Tight: SIL Open Font License 1.1, siehe `fonts/OFL-*.txt`

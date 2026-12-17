@@ -1,0 +1,25 @@
+{
+  "name": "Körper-Verlauf",
+  "short_name": "Körper-Verlauf",
+  "description": "Fortschrittsfotos aus Progress-Videos: pro Pose das beste Bild finden und alle Termine im gleichen Maßstab vergleichen.",
+  "lang": "de",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#d5dbe0",
+  "theme_color": "#d5dbe0",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./teilen",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [{ "name": "datei", "accept": ["video/*", "image/*", ".mov", ".mp4", ".m4v"] }]
+    }
+  }
+}

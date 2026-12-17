@@ -9,6 +9,12 @@
 <meta name="description" content="Fortschrittsfotos aus Progress-Videos: pro Pose das beste Bild finden und alle Termine im gleichen Maßstab vergleichen. Läuft komplett im Browser, nichts wird hochgeladen.">
 <meta name="theme-color" content="#d5dbe0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16191c" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-48.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Körper-Verlauf">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/add.css">
@@ -21,6 +27,7 @@
 <header class="wrap">
   <h1>Körper-Verlauf</h1>
   <p>Progress-Video aufnehmen oder laden, pro Pose das beste Bild wählen und alle Termine einer Pose im gleichen Maßstab vergleichen. Alles bleibt auf diesem Gerät.</p>
+  <button id="install" hidden>Als App installieren</button>
 </header>
 <nav class="wrap">
   <div class="seg"><button data-v="add" class="on">Hinzufügen</button><button data-v="cmp">Vergleichen</button><button data-v="data">Posen &amp; Daten</button></div>
@@ -154,7 +161,7 @@
 <!-- Das Video-Element für Scan und Bildauswahl; wird je nach Schritt umgehängt -->
 <div id="vhold" aria-hidden="true"><video id="vid" playsinline muted preload="auto" controls></video></div>
 
-<footer class="wrap hint">Posenerkennung: MediaPipe Pose, lokal im Browser. Ausrichtung: Skalierung, Verschiebung und optional Drehung über die gewählten Punkte, dazu deine Feinkorrektur. Der Körper selbst wird nicht verzerrt.</footer>
+<footer class="wrap hint">Posenerkennung: MediaPipe Pose Landmarker, lokal im Browser. Ausrichtung: Skalierung, Verschiebung und optional Drehung über die gewählten Punkte, dazu deine Feinkorrektur. Der Körper selbst wird nicht verzerrt.</footer>
 
 </body>
 </html>
