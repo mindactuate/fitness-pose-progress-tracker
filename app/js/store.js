@@ -16,7 +16,12 @@ import { emit } from './events.js';
 import { canvasToJpeg, dataUrlToBlob, drawScaled } from './util.js';
 import { zipBlob, readZip, isZip } from './zip.js';
 
+// Interner Name aus der Zeit, als die App „Körper-Verlauf“ hieß. Nicht ändern, sonst
+// findet die App die gespeicherten Bilder nicht mehr.
 const DB_NAME = 'koerper-verlauf';
+/** Kennung in Sicherungen; ältere Sicherungen tragen noch 'koerper-verlauf' */
+const BACKUP_APP = 'pose-progress';
+const BACKUP_APPS = [BACKUP_APP, 'koerper-verlauf'];
 const DEFAULT_POSES = ['Vorne locker', 'Vorne angespannt', 'Seite', 'Rücken'];
 export const THUMB_W = 240;
 const EXAMPLES_PER_POSE = 12;
@@ -280,7 +285,7 @@ export async function backupBlob() {
     entries.push({ ...rest, img: path });
     files.push({ name: path, data: img instanceof Blob ? img : img.buf });
   }
-  const data = { app: 'koerper-verlauf', version: 2, poses: state.poses, entries };
+  const data = { app: BACKUP_APP, version: 2, poses: state.poses, entries };
   return zipBlob([{ name: BACKUP_JSON, data: JSON.stringify(data, null, 1) }, ...files]);
 }
 
@@ -302,7 +307,7 @@ export async function restoreBackup(file) {
     data = JSON.parse(await file.text());
     imageOf = async (x) => dataUrlToBlob(x.img);
   }
-  if (data.app !== 'koerper-verlauf') throw new Error('keine Sicherung');
+  if (!BACKUP_APPS.includes(data.app)) throw new Error('keine Sicherung');
   for (const p of data.poses || []) if (!state.poses.includes(p)) state.poses.push(p);
   await savePoses();
   let n = 0;

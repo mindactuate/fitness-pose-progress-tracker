@@ -2,7 +2,7 @@
 // Sie decken alle Abläufe ab: Laden, Foto übernehmen, Vergleichen, Editor,
 // Posen verwalten, Sicherung, Speicherung über Neuladen, Aufnahme mit Kamera.
 const path = require('path');
-const { test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent } = require('./fixtures.cjs');
+const { simulateIosVideoGate, test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent } = require('./fixtures.cjs');
 
 test('lädt ohne Fehler, ohne fremde Dateien und mit eigenen Schriften', async ({ page }) => {
   await openApp(page);
@@ -123,7 +123,7 @@ test('Posen verwalten, Sicherung speichern und in leerem Browser wiederherstelle
 
   // Sicherung speichern
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#backup').click()]);
-  expect(download.suggestedFilename()).toMatch(/^Koerper-Verlauf-Sicherung-.*\.zip$/);
+  expect(download.suggestedFilename()).toMatch(/^Pose-Progress-Sicherung-.*\.zip$/);
   const file = info.outputPath('backup.zip');
   await download.saveAs(file);
   // Gültiges ZIP mit sicherung.json und einem JPEG
@@ -246,4 +246,45 @@ test('ältere Sicherung (JSON mit Data-URLs) lässt sich weiterhin laden', async
   await page.locator('#poseTabs button', { hasText: 'Alt-Pose' }).click();
   await expect(page.locator('#poseTabs button.on')).toHaveText('Alt-Pose (1)');
   await expect.poll(() => canvasHasContent(page, '#out')).toBe(true);
+});
+
+test.describe('Videos auf iOS (Laden erst nach einem Tipp)', () => {
+  const clip = path.join(__dirname, 'media/testbild-25fps.mp4');
+
+  test('ohne vorherigen Tipp erscheint „Video laden“ und startet die Auswertung', async ({ page }) => {
+    await page.addInitScript(simulateIosVideoGate);
+    await openApp(page);
+    // Datei ohne jede Nutzeraktion übergeben (setInputFiles zählt im Browser als Aktion)
+    const b64 = require('fs').readFileSync(clip).toString('base64');
+    await page.evaluate((b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'clip.mp4', { type: 'video/mp4' }));
+      const input = document.getElementById('file');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+    }, b64);
+    await expect(page.locator('#scanUnblock')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#st')).toHaveText('Tippe auf „Video laden“, um die Auswertung zu starten.');
+    await page.locator('#scanUnblock').click();
+    await expect(page.locator('#scanUnblock')).toBeHidden();
+    await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 60_000 });
+  });
+
+  test('ein Tipp vorher schaltet das Video frei, es geht ohne Zwischenschritt los', async ({ page }) => {
+    await page.addInitScript(simulateIosVideoGate);
+    await openApp(page);
+    await page.locator('h1').click(); // wie der Tipp auf „Progress-Video wählen“
+    let shown = false;
+    await page.exposeFunction('unblockShown', () => (shown = true));
+    await page.evaluate(() => {
+      new MutationObserver(() => !document.getElementById('scanUnblock').hidden && window.unblockShown()).observe(
+        document.getElementById('scanUnblock'),
+        { attributes: true },
+      );
+    });
+    await page.setInputFiles('#file', clip);
+    await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 60_000 });
+    expect(shown).toBe(false);
+  });
 });

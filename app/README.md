@@ -1,6 +1,6 @@
-# Körper-Verlauf
+# Pose Progress
 
-Fortschrittsfotos ohne Gefummel: Du nimmst ein kurzes Video auf, in dem du deine Posen nacheinander hältst. Die App findet die Posen, wählt pro Pose das schärfste Bild und legt alle Termine einer Pose im gleichen Maßstab nebeneinander.
+**Fitness Pose Progress Tracker.** Fortschrittsfotos ohne Gefummel: Du nimmst ein kurzes Video auf, in dem du deine Posen nacheinander hältst. Die App findet die Posen, wählt pro Pose das schärfste Bild und legt alle Termine einer Pose im gleichen Maßstab nebeneinander.
 
 Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlassen dein Gerät nicht. Einzige Verbindung nach außen sind Nutzungsstatistiken der Posenerkennung an Google, siehe [Datenschutz](#datenschutz).
 
@@ -12,7 +12,9 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    - Mit dem Selbstauslöser (5 oder 10 s) hast du Zeit, dich hinzustellen.
    - Halte jede Pose etwa 3 Sekunden.
 
-   Alternativ lädst du über „Progress-Video wählen“ ein Video oder Foto aus der Galerie. Auf Android geht es auch direkt aus der Galerie: Video teilen → Körper-Verlauf (wenn die App installiert ist).
+   Alternativ lädst du über „Progress-Video wählen“ ein Video oder Foto aus der Galerie. Auf Android geht es auch direkt aus der Galerie: Video teilen → Pose Progress (wenn die App installiert ist).
+
+   Der Scan läuft in drei Schritten, die oben in der Statuszeile stehen: „Video öffnen“, „Posen suchen“, „Beste Bilder holen“. Manche Browser auf dem iPhone (Safari, Brave) laden ein Video erst nach einem Tipp. Dann erscheint der Knopf „Video laden“, und nach dem Tipp darauf läuft der Scan von allein weiter.
 2. **Prüfen.** Nach dem Scan zeigt die App pro Pose ihre Vorschläge.
    - „✓ sicher“: schon ausgewählt.
    - „Bitte prüfen“: Tippe auf das passende Bild.
@@ -25,7 +27,7 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    - Unter „Ausrichtung bearbeiten“ korrigierst du Größe, Lage und Drehung von Hand.
    - „Als PNG speichern“ teilt oder lädt das Vergleichsbild herunter.
 
-Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer erkennt sie die Pose im nächsten Video. Beim ersten Mal helfen nur grobe Regeln (schmale Schultern = Seite, kein Gesicht = Rücken, gebeugte Arme = angespannt), danach vergleicht sie mit deinen eigenen Bildern.
+Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer erkennt sie die Pose im nächsten Video. Beim ersten Mal helfen nur grobe Regeln (schmale Schultern = Seite, kein Gesicht = Rücken, gebeugte Arme = angespannt), danach vergleicht sie mit deinen eigenen Bildern (den letzten 12 pro Pose). Am meisten helfen Bilder aus verschiedenen Sessions, also mit etwas anderem Licht, anderer Kleidung oder leicht anderem Abstand.
 
 **Tipps für gute Ergebnisse**
 - Immer gleicher Ort, gleiches Licht, gleicher Abstand. Die Vorlage hilft dabei.
@@ -112,7 +114,7 @@ Die Schwellen stehen kommentiert oben in `js/scan.js`.
 
 ## Datenmodell
 
-IndexedDB-Datenbank `koerper-verlauf`, Version 1:
+IndexedDB-Datenbank `koerper-verlauf` (Name aus der Zeit, als die App „Körper-Verlauf“ hieß; bleibt, damit gespeicherte Bilder erhalten bleiben), Version 1:
 
 - `meta` / `poses`: Liste der Posennamen in Anzeigereihenfolge.
 - `entries`: ein Eintrag pro gespeichertem Bild.
@@ -134,10 +136,10 @@ IndexedDB-Datenbank `koerper-verlauf`, Version 1:
 
 Die Sicherung ist eine ZIP-Datei:
 
-    sicherung.json        {app, version: 2, poses, entries}; in den Einträgen steht bei img der Pfad zum Bild
+    sicherung.json        {app: 'pose-progress', version: 2, poses, entries}; bei img steht der Pfad zum Bild
     bilder/<id>.jpg       die Bilder in voller Größe
 
-Die Vorschaubilder sind nicht enthalten und werden nach dem Laden neu erzeugt. Ältere Sicherungen (eine JSON-Datei, Version 1, mit Bildern als Data-URL) lassen sich weiterhin laden.
+Die Vorschaubilder sind nicht enthalten und werden nach dem Laden neu erzeugt. Ältere Sicherungen (mit `app: 'koerper-verlauf'`, auch die JSON-Datei von Version 1 mit Bildern als Data-URL) lassen sich weiterhin laden.
 
 Der Service Worker legt drei Zwischenspeicher an:
 - `kv-app`: App-Dateien, zuerst aus dem Netz

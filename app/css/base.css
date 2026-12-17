@@ -47,7 +47,7 @@ h1, h2, h3 {
   margin: 0;
 }
 
-.wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-inline: 16px; }
 
 /* Bedienelemente */
 button, select, input[type=date], input[type=text] {
@@ -65,6 +65,8 @@ button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); 
 button.go { background: var(--red); border-color: var(--red); color: #fff; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+
+[hidden] { display: none !important; }
 
 .seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .hint { color: var(--mute); font-size: 14px; margin: 6px 0; }
@@ -107,14 +109,17 @@ button:disabled { opacity: .45; cursor: default; }
 }
 
 /* Kopf, Navigation, Statuszeile, Fuß */
-header { padding: 24px 0 6px; }
-header h1 { font-size: clamp(32px, 6vw, 46px); }
-header p { margin: 6px 0 0; color: var(--mute); max-width: 64ch; }
-header #install { margin-top: 10px; }
-nav { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0; }
+/* Nur oben/unten setzen: links/rechts kommt von .wrap. */
+header { padding-block: 24px 14px; }
+header h1 { font-size: clamp(32px, 6vw, 46px); line-height: 1.05; }
+header .sub { margin: 4px 0 0; color: var(--ink); font-weight: 600; font-size: 15px; letter-spacing: .01em; }
+header p { margin: 10px 0 0; color: var(--mute); max-width: 64ch; }
+header .notice { margin-top: 8px; }
+header #install { margin-top: 12px; }
+nav { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-block: 10px; }
 #st { font-weight: 600; min-height: 1.5em; margin: 4px 0 0; }
 #st.err { color: var(--red); }
-footer.wrap { padding: 20px 16px 40px; }
+footer.wrap { padding-block: 20px 40px; }
 
 /* Dateiauswahl als große Fläche */
 .drop {
@@ -139,11 +144,13 @@ footer.wrap { padding: 20px 16px 40px; }
 button { touch-action: manipulation; }
 
 @media (max-width: 600px) {
-  .wrap { padding: 0 12px; }
-  header { padding: 14px 0 0; }
-  header h1 { font-size: 28px; }
-  header p { font-size: 14px; line-height: 1.45; }
-  nav { padding: 8px 0 6px; }
+  .wrap { padding-inline: 12px; }
+  header { padding-block: 16px 10px; }
+  header h1 { font-size: 30px; }
+  header .sub { font-size: 14px; }
+  header p { margin-top: 8px; font-size: 14px; line-height: 1.45; }
+  header .notice { margin-top: 6px; }
+  nav { padding-block: 8px; }
   /* Drei Reiter in einer Zeile, gleich breit */
   nav .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   nav .seg button { padding: 0 4px; font-size: 14px; white-space: nowrap; }
@@ -153,7 +160,7 @@ button { touch-action: manipulation; }
 }
 
 /* Hinweis auf Telemetrie und Text-Knöpfe, die wie Links aussehen */
-.notice { margin: 8px 0 0; font-size: 13px; color: var(--mute); }
+.notice { font-size: 13px; line-height: 1.45; color: var(--mute); }
 button.link {
   display: inline;
   min-height: 0;

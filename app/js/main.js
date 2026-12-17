@@ -14,6 +14,7 @@ import { initViews } from './views.js';
 import { openStore, reload } from './store.js';
 import { initPose } from './detect.js';
 import { handleFile } from './scan.js';
+import { unlockVideo, startLoading } from './video.js';
 import { initReview } from './review.js';
 import { initCamera, closeCamera } from './camera.js';
 import { initCompare } from './compare.js';
@@ -26,6 +27,13 @@ initCamera();
 initCompare();
 initEditor();
 initData();
+
+// iOS lädt Videos nur nach einem Tipp: das Video-Element beim ersten Tipp freischalten
+for (const type of ['touchend', 'click']) document.addEventListener(type, unlockVideo, { capture: true, passive: true });
+$('scanUnblock').addEventListener('click', () => {
+  startLoading();
+  $('scanUnblock').hidden = true;
+});
 
 $('file').addEventListener('change', (e) => {
   const f = e.target.files[0];

@@ -1,6 +1,6 @@
 # fitness-pose-progress-tracker
 
-**Körper-Verlauf** ist eine Web-App, die Fitness-Posen aus Progress-Videos extrahiert, damit du deinen Fortschritt ohne Aufwand festhalten kannst. Posenerkennung (MediaPipe Pose Landmarker) und Speicherung (IndexedDB) laufen vollständig auf dem Gerät, es werden keine Bilder hochgeladen.
+**Pose Progress** (Fitness Pose Progress Tracker) ist eine Web-App, die Fitness-Posen aus Progress-Videos extrahiert, damit du deinen Fortschritt ohne Aufwand festhalten kannst. Posenerkennung (MediaPipe Pose Landmarker) und Speicherung (IndexedDB) laufen vollständig auf dem Gerät, es werden keine Bilder hochgeladen.
 
 > **Datenschutz-Hinweis:** Die Posenerkennung nutzt Google MediaPipe Tasks 1.4.0. Die Bibliothek sendet Nutzungsstatistiken (Version, Ladezeit, Anzahl und Dauer der Auswertungen; keine Bilder) an `odml.pa.googleapis.com`. Details siehe [`app/README.md`](app/README.md#datenschutz). Die App weist oben auf jeder Seite darauf hin.
 

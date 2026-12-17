@@ -93,4 +93,57 @@ async function canvasHasContent(page, sel) {
   });
 }
 
-module.exports = { test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent };
+/**
+ * Ahmt nach, wie iOS/WebKit (und z. B. Brave) Videos behandeln: Ein Video-Element lädt und
+ * spielt erst, nachdem es einmal während eines Tipps load() oder play() bekommen hat.
+ * Für page.addInitScript.
+ */
+function simulateIosVideoGate() {
+  const P = HTMLMediaElement.prototype;
+  const src = Object.getOwnPropertyDescriptor(P, 'src');
+  const allowed = new WeakSet();
+  const pending = new WeakMap();
+  // „Gerade getippt“: nur während eines echten Klicks/Tipps (page.evaluate zählt in
+  // Playwright sonst auch als Nutzeraktion)
+  let tapping = false;
+  for (const type of ['click', 'touchend', 'pointerup', 'keydown'])
+    window.addEventListener(
+      type,
+      (e) => {
+        if (!e.isTrusted) return;
+        tapping = true;
+        setTimeout(() => (tapping = false), 0);
+      },
+      true,
+    );
+  const allowIfTapped = (el) => {
+    if (allowed.has(el) || !tapping) return;
+    allowed.add(el);
+    if (pending.has(el)) {
+      src.set.call(el, pending.get(el));
+      pending.delete(el);
+    }
+  };
+  Object.defineProperty(P, 'src', {
+    configurable: true,
+    get() {
+      return pending.has(this) ? pending.get(this) : src.get.call(this);
+    },
+    set(v) {
+      if (allowed.has(this)) src.set.call(this, v);
+      else pending.set(this, v);
+    },
+  });
+  const { load, play } = P;
+  P.load = function () {
+    allowIfTapped(this);
+    return load.call(this);
+  };
+  P.play = function () {
+    allowIfTapped(this);
+    if (!allowed.has(this)) return Promise.reject(new DOMException('Tippen nötig', 'NotAllowedError'));
+    return play.call(this);
+  };
+}
+
+module.exports = { simulateIosVideoGate, test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent };

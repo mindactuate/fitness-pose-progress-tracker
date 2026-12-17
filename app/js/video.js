@@ -9,6 +9,16 @@ let videoUrl = null;
 let seekMisses = 0;
 export const slowSeeking = () => seekMisses > 3;
 
+/** Für den Knopf „Video laden“: im Moment des Tipps laden und kurz anspielen. */
+export function startLoading() {
+  unlocked = true;
+  video.muted = true;
+  video
+    .play()
+    .then(() => video.pause())
+    .catch(() => {});
+}
+
 // ---------- Bildrate
 
 /** Bilder pro Sekunde des geöffneten Videos (aus der Datei oder beim Abspielen gemessen) */
@@ -76,14 +86,33 @@ export function releaseVideo() {
 /** Video in den Scan-Bereich („scan“) oder in die Bildauswahl („fine“) hängen. */
 export function placeVideo(where) {
   $(where === 'fine' ? 'vslot' : 'vscan').append(video);
+  if (where === 'fine') video.controls = true;
 }
 
 /**
- * Öffnet eine Videodatei. `onWait(sekunden)` meldet, wie lange das schon dauert;
- * `meta` sind die schon gelesenen Metadaten (sonst werden sie hier gelesen).
+ * iOS (und z. B. Brave) laden und spielen ein Video erst, wenn der Nutzer dafür getippt hat.
+ * Ein load() im Moment eines Tipps schaltet das Video-Element dauerhaft frei, auch für das
+ * spätere automatische Abspielen beim Scan. Deshalb bei jedem Tipp aufrufen, solange das
+ * Element leer ist.
+ */
+let unlocked = false;
+export function unlockVideo() {
+  if (unlocked || video.getAttribute('src')) return;
+  unlocked = true;
+  video.muted = true;
+  try {
+    video.load();
+  } catch {}
+}
+
+/**
+ * Öffnet eine Videodatei. `onWait(sekunden)` meldet, wie lange das schon dauert.
+ * `onStalled()` kommt, wenn nach 4 s noch nichts geladen ist: Dann wartet der Browser
+ * vermutlich auf einen Tipp (iOS, Brave), und die Seite sollte einen Knopf anbieten, der
+ * `startLoading()` aufruft. `meta` sind die schon gelesenen Metadaten.
  * Ergebnis: {ok: true} oder {ok: false, message}.
  */
-export async function openVideo(file, onWait, meta = null) {
+export async function openVideo(file, { onWait, onStalled, meta = null } = {}) {
   fps = 30;
   fpsKnown = false;
   meta = meta || (await readVideoMeta(file));
@@ -96,17 +125,22 @@ export async function openVideo(file, onWait, meta = null) {
       const t0 = performance.now();
       const finish = (v) => {
         clearInterval(timer);
+        video.classList.remove('loading');
         video.onloadedmetadata = video.onerror = null;
         resolve(v);
       };
       const timer = setInterval(() => {
         const s = Math.round((performance.now() - t0) / 1000);
         onWait?.(s);
+        if (s === 4 && video.readyState === 0) onStalled?.();
         if (s >= 180) finish('timeout');
       }, 1000);
       video.onloadedmetadata = () => finish('ok');
       video.onerror = () => finish('err');
+      video.classList.add('loading');
+      video.muted = true;
       video.src = videoUrl;
+      video.load();
       if (video.readyState >= 1) finish('ok');
     });
 
