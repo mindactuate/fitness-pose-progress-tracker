@@ -1,32 +1,168 @@
 # Körper-Verlauf
 
-Web-App für Fortschrittsfotos: Progress-Video aufnehmen oder laden, pro Pose das beste Bild wählen, Termine einer Pose im gleichen Maßstab vergleichen. Läuft komplett im Browser, ohne Server und ohne Drittanbieter.
+Fortschrittsfotos ohne Gefummel: Du nimmst ein kurzes Video auf, in dem du deine Posen nacheinander hältst. Die App findet die Posen, wählt pro Pose das schärfste Bild und legt alle Termine einer Pose im gleichen Maßstab nebeneinander.
 
-## Dateien
+Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlassen dein Gerät nicht. Einzige Verbindung nach außen sind Nutzungsstatistiken der Posenerkennung an Google, siehe [Datenschutz](#datenschutz).
 
-- `index.html`: die ganze App (HTML, CSS, JavaScript in einer Datei)
-- `mp/`: MediaPipe Pose (Legacy-Lösung `@mediapipe/pose` 0.5.1675469404 von npm, unverändert)
-  - `pose.js`, `*_wasm_bin.js`, `*.wasm`: Laufzeit
-  - `pose_landmark_full.tflite`, `pose_web.binarypb`, `pose_solution_packed_assets*`: Modell und Daten
-- `fonts/`: Inter und Inter Tight (variable, Latin-Untermenge, SIL Open Font License), selbst gehostet statt Google Fonts
+## So benutzt du die App
+
+1. **Aufnehmen.** Tippe auf „Jetzt aufnehmen“ und stelle das Handy fest auf.
+   - Dein letztes Bild liegt halbtransparent als Vorlage über der Kamera. Stell dich so hin, dass du dich damit deckst.
+   - Unten im Bild steht „✓ Ganzer Körper im Bild“, sobald Kopf und Füße drin sind.
+   - Mit dem Selbstauslöser (5 oder 10 s) hast du Zeit, dich hinzustellen.
+   - Halte jede Pose etwa 3 Sekunden.
+
+   Alternativ lädst du über „Progress-Video wählen“ ein Video oder Foto aus der Galerie. Auf Android geht es auch direkt aus der Galerie: Video teilen → Körper-Verlauf (wenn die App installiert ist).
+2. **Prüfen.** Nach dem Scan zeigt die App pro Pose ihre Vorschläge.
+   - „✓ sicher“: schon ausgewählt.
+   - „Bitte prüfen“: Tippe auf das passende Bild.
+   - „Nicht gefunden“: Mit „Selbst wählen“ suchst du das Bild im Video, mit ±1 Bild oder ±1 s.
+
+   Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
+3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
+4. **Vergleichen.** Es gibt vier Ansichten: Nebeneinander, Wischen, Überblenden und Verlauf (Daumenkino über alle Termine).
+   - Die Bilder werden über die Körperpunkte aufeinander ausgerichtet.
+   - Unter „Ausrichtung bearbeiten“ korrigierst du Größe, Lage und Drehung von Hand.
+   - „Als PNG speichern“ teilt oder lädt das Vergleichsbild herunter.
+
+Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer erkennt sie die Pose im nächsten Video. Beim ersten Mal helfen nur grobe Regeln (schmale Schultern = Seite, kein Gesicht = Rücken, gebeugte Arme = angespannt), danach vergleicht sie mit deinen eigenen Bildern.
+
+**Tipps für gute Ergebnisse**
+- Immer gleicher Ort, gleiches Licht, gleicher Abstand. Die Vorlage hilft dabei.
+- Ganzer Körper im Bild, Handy auf Hüfthöhe und gerade.
+- Zwischen zwei Posen kurz bewegen, damit die App die Abschnitte trennen kann.
+
+**Daten sichern.** Die Bilder liegen in der Datenbank des Browsers (IndexedDB). Safari auf iOS kann sie bei Platzmangel oder nach längerer Nichtbenutzung löschen. Speichere deshalb unter „Posen & Daten“ ab und zu eine Sicherung. Sie ist eine ZIP-Datei, in der deine Bilder als normale JPEG-Dateien liegen.
+
+**Als App installieren.** In Chrome, Edge und auf Android erscheint oben „Als App installieren“ (oder im Browser-Menü). Auf dem iPhone: Teilen → „Zum Home-Bildschirm“. Nach dem ersten Start funktioniert die App auch ohne Internet, samt Posenerkennung.
+
+## Browser und Geräte
+
+Die App ist für aktuelle Versionen von Chrome, Edge, Safari und Firefox gedacht, auf dem Handy wie am Rechner. Automatisch getestet wird sie in Chromium, am Desktop und in der Ansicht eines Pixel 7.
+
+- **Aufnahme:** Die App nimmt MP4, wenn der Browser es aufnehmen kann (Safari, neuere Chrome-Versionen), sonst WebM.
+- **PNG speichern:** Auf Touch-Geräten öffnet sich das Teilen-Menü, sonst wird die Datei heruntergeladen.
+- **Posenerkennung:** MediaPipe 1.4 braucht WebAssembly mit SIMD, also mindestens Safari 16.4 (iOS 16.4), Chrome 91 oder Firefox 89. Auf älteren Geräten startet die App ohne Erkennung, und die Bilder lassen sich über „Selbst wählen“ von Hand übernehmen.
+- **Teilen an die App:** nur auf Android mit installierter App (Web Share Target). iOS bietet das für Web-Apps nicht an.
+- **Scan:** Die App spielt das Video stumm im Schnelldurchlauf ab und wertet dabei Bilder aus (`requestVideoFrameCallback`). Ältere Browser ohne diese Funktion springen Bild für Bild durchs Video. Das geht auch, ist aber vor allem auf iOS langsamer.
+
+Die Kamera braucht einen sicheren Kontext, also HTTPS oder `localhost`.
 
 ## Lokal starten
 
-Die Seite muss über einen Webserver laufen, nicht per `file://`:
+Die Seite muss über einen Webserver laufen. Per `file://` funktionieren ES-Module und das Modell nicht.
 
-    python3 -m http.server 8000
+    npm start                                  # im Repo-Wurzelordner
+    python3 -m http.server 8000 --directory app  # gleichwertig
 
-Dann http://localhost:8000 öffnen. Die Kamera-Aufnahme braucht einen sicheren Kontext (HTTPS oder `localhost`).
+Dann http://localhost:8000 öffnen. Es gibt keinen Build-Schritt: Die Dateien in `app/` werden so ausgeliefert, wie sie sind.
 
-## Speicher
+## Aufbau
 
-IndexedDB-Datenbank `koerper-verlauf` mit den Tabellen `entries` (ein Eintrag pro Bild: JPEG als ArrayBuffer, Datum, Pose, Körperpunkte, Pose-Fingerabdruck, Feinkorrektur, Kamera) und `meta` (Liste der Posen). Sicherung und Wiederherstellung laufen als JSON-Datei mit Base64-Bildern.
+    index.html            nur Markup, drei Ansichten: Hinzufügen, Vergleichen, Posen & Daten
+    css/                  base.css (Grundlagen, Navigation, Handy-Anpassungen), add.css, compare.css, data.css
+    js/                   ES-Module, Einstieg main.js
+    sw.js                 Service Worker: Offline-Start, Annehmen geteilter Videos
+    manifest.webmanifest  App-Name, Icons, Teilen-Ziel
+    icons/                App-Icons
+    mp/                   MediaPipe Tasks Vision 1.4.0 und das Modell „Pose Landmarker (Full)“, siehe mp/README.md
+    fonts/                Inter und Inter Tight (variabel, nur lateinische Zeichen, SIL OFL)
 
-## Ablauf in Kürze
+Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verbindungen zum eigenen Server, dazu als einzige Ausnahme `https://odml.pa.googleapis.com` für die Nutzungsstatistik von MediaPipe. Jede andere Verbindung nach außen blockiert der Browser.
 
-1. Video laden oder in der App aufnehmen. Bei der Aufnahme liegt das letzte Bild einer Pose halbtransparent als Vorlage über der Kamera. Eine Live-Prüfung meldet, ob Kopf und Füße im Bild sind, und es gibt einen Selbstauslöser mit Signalton. Die Aufnahme (MP4 oder WebM, je nach Browser) läuft danach durch denselben Scan wie ein geladenes Video.
-2. Video mit 2,5 bis 4 Bildern pro Sekunde abtasten, MediaPipe-Punkte erkennen, Pose-Fingerabdruck bilden (11 Punkte relativ zur Rumpfmitte, in Rumpflängen).
-3. Gehaltene Abschnitte finden (geringe Änderung von Bild zu Bild, mindestens etwa 1 s).
-4. Pro gespeicherter Pose die ähnlichsten und ruhigsten Bilder vorschlagen. Ohne Beispiele greifen grobe Regeln. Sichere Treffer sind vorausgewählt, unsichere als „Bitte prüfen“ markiert, sodass meist ein Klick auf „Auswahl speichern“ reicht.
-5. Bestes Bild: ±2 Videobilder um den Kandidaten, das schärfste nach Laplace-Varianz.
-6. Ausrichtung: Ähnlichkeitstransformation (Skalierung, Verschiebung, optional Drehung) nach kleinsten Quadraten über die gewählten Punkte, dazu die manuelle Feinkorrektur.
+### Module
+
+| Modul | Aufgabe |
+| --- | --- |
+| `main.js` | startet alles: Datenbank öffnen, Module initialisieren, Modell laden; Service Worker, Installieren, geteilte Dateien |
+| `util.js` | DOM-Kurzformen, Formatierung, Canvas- und Blob-Helfer, Teilen/Herunterladen |
+| `events.js` | kleiner Event-Bus (`on`/`emit`), damit sich die Module nicht gegenseitig importieren |
+| `views.js` | Umschalten der drei Ansichten, `whenShown` für Arbeit erst beim Anzeigen |
+| `store.js` | IndexedDB, Posenliste, Bild- und Vorschaubild-Cache, Sicherung und Wiederherstellung |
+| `zip.js` | ZIP schreiben (ohne Kompression) und lesen (auch mit Deflate) für die Sicherung |
+| `detect.js` | MediaPipe-Anbindung (Grafikkarte oder CPU), Pose-Fingerabdruck, Abstände, Regeln, Schärfe, Punkte-Ausrichtung |
+| `video.js` | Video öffnen (inkl. iOS-/WebM-Sonderfälle), Abtasten beim Abspielen, Springen, Bildrate, Metadaten |
+| `frames.js` | Einzelbild aus dem Video holen, schärfstes Nachbarbild suchen |
+| `scan.js` | Video abtasten → gehaltene Abschnitte → Vorschläge pro Pose; Fotos |
+| `session.js` | Zustand des aktuellen Videos: Quelle, Auswahl, weitere Posen |
+| `review.js` | Vorschläge anzeigen, Feinauswahl im Video, Speichern |
+| `camera.js` | Aufnahme mit Vorlage, Live-Prüfung, Selbstauslöser, MediaRecorder |
+| `align.js` | Ähnlichkeitstransformation über die Körperpunkte, Zeichnen der Vergleichsbilder |
+| `compare.js` | Vergleichsansicht: Termine, Modi, Regler, Warnungen, PNG-Export |
+| `editor.js` | Feinkorrektur der Ausrichtung mit Vorschau |
+| `data.js` | Posen umbenennen, löschen, anlegen; Sicherung |
+
+Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander direkt aufzurufen. Die Events heißen `data-changed`, `compare:redraw`, `compare:drawn`, `compare:focus`, `editor:open`, `pose:renamed` und `pose:deleted`.
+
+## Wie die Erkennung funktioniert
+
+1. **Abtasten.** Das Video läuft stumm im Schnelldurchlauf (bis 4-fach), und 2,5 bis 4 Bilder pro Sekunde Video werden in 480 px Breite ausgewertet. Die Geschwindigkeit passt sich an, damit die Erkennung mitkommt. MediaPipe (PoseLandmarker) liefert pro Bild 33 Körperpunkte. Beim Start misst die App, ob die Grafikkarte oder die CPU schneller ist, und nimmt die schnellere.
+2. **Fingerabdruck.** Aus 11 Punkten (Nase, Schultern, Ellbogen, Handgelenke, Hüften, Knie) wird ein Vektor relativ zur Rumpfmitte gebildet, gemessen in Rumpflängen und gewichtet mit der Sichtbarkeit der Punkte, dazu ein Wert für „Gesicht sichtbar“. Damit spielen Abstand zur Kamera und Position im Bild keine Rolle.
+3. **Gehaltene Abschnitte.** Ändert sich der Fingerabdruck von Bild zu Bild um weniger als `STILL = 0.08`, und das für mindestens 4 Bilder (etwa 1 s), gilt die Pose als gehalten. Ähnliche Abschnitte, die nah beieinander liegen, werden zusammengelegt.
+4. **Zuordnung.** Der mittlere Fingerabdruck jedes Abschnitts wird mit den letzten 12 gespeicherten Bildern jeder Pose verglichen. Fehlen passende Abschnitte, kommen einzelne ruhige Bilder dazu (mit geglättetem Fingerabdruck). Weil die Erkennung von Bild zu Bild leicht schwankt, gelten Abstände, die sich um weniger als 0.03 unterscheiden, als gleich. Dann gewinnt der längere, danach der frühere Abschnitt. So liefert dasselbe Video bei jedem Scan dieselben Vorschläge.
+   - Abstand unter 0.4: „sicher“
+   - unter 0.6: „Bitte prüfen“
+   - sonst „weitere Pose“
+
+   Ohne gespeicherte Bilder greifen Regeln, und die Vorschläge sind immer „Bitte prüfen“.
+5. **Bestes Bild.** Um den gewählten Zeitpunkt werden ±2 Videobilder in voller Auflösung gelesen, mit der echten Bildrate des Videos (aus der MP4-Datei oder beim Abspielen gemessen). Das schärfste (Laplace-Varianz) wird als JPEG mit 1440 px Breite gespeichert, dazu ein Vorschaubild mit 240 px.
+6. **Ausrichtung.** Jedes Bild wird nach der Methode der kleinsten Quadrate über die gewählten Punkte auf die Referenz abgebildet (Skalierung, Verschiebung, optional Drehung), dazu kommt die Feinkorrektur. Der Körper wird dabei nicht verzerrt. Passen die Punkte danach schlecht (mittlere Abweichung über 5 % der Rumpflänge), erscheint eine Warnung.
+
+Die Schwellen stehen kommentiert oben in `js/scan.js`.
+
+## Datenmodell
+
+IndexedDB-Datenbank `koerper-verlauf`, Version 1:
+
+- `meta` / `poses`: Liste der Posennamen in Anzeigereihenfolge.
+- `entries`: ein Eintrag pro gespeichertem Bild.
+
+```js
+{
+  id, pose, date,        // Datum als 'YYYY-MM-DD'
+  created,               // Zeitstempel in ms
+  img:   { buf, type },  // JPEG, 1440 px breit
+  thumb: { buf, type },  // JPEG, 240 px breit (fehlt bei alten Einträgen und wird nachträglich erzeugt)
+  W, H,                  // Bildgröße
+  pts,                   // Ausrichtungspunkte in Pixeln: nose, ls, rs, lh, rh, navel → [x, y]
+  desc,                  // Pose-Fingerabdruck (23 Zahlen), fehlt ohne erkannte Person
+  src, t,                // Quelldatei und Zeitpunkt im Video
+  lens,                  // Kamera-Infos aus den Video-Metadaten, falls vorhanden
+  adj: { s, dx, dy, r }  // Feinkorrektur: Größe, Verschiebung, Drehung
+}
+```
+
+Die Sicherung ist eine ZIP-Datei:
+
+    sicherung.json        {app, version: 2, poses, entries}; in den Einträgen steht bei img der Pfad zum Bild
+    bilder/<id>.jpg       die Bilder in voller Größe
+
+Die Vorschaubilder sind nicht enthalten und werden nach dem Laden neu erzeugt. Ältere Sicherungen (eine JSON-Datei, Version 1, mit Bildern als Data-URL) lassen sich weiterhin laden.
+
+Der Service Worker legt drei Zwischenspeicher an:
+- `kv-app`: App-Dateien, zuerst aus dem Netz
+- `kv-assets-v2`: MediaPipe und Schriften, zuerst aus dem Speicher
+- `kv-geteilt`: kurz die zuletzt geteilte Datei
+
+## Datenschutz
+
+Videos, Fotos, Körperpunkte, Posennamen und Sicherungen werden nur auf dem Gerät verarbeitet und gespeichert.
+
+**Ausnahme: Nutzungsstatistiken von MediaPipe an Google.** Die Posenerkennung ist `@mediapipe/tasks-vision` 1.4.0 von Google. Seit Version 1.0 sendet die Bibliothek Nutzungsstatistiken. Die App weist oben auf jeder Seite darauf hin und erklärt es unter „Posen & Daten → Datenschutz“.
+
+| | |
+| --- | --- |
+| Empfänger | Google, `POST https://odml.pa.googleapis.com/v1/log` |
+| Zeitpunkt | beim Laden bzw. Schließen der Erkennung und danach etwa einmal pro Minute, solange die App offen ist |
+| Inhalt | Version der Bibliothek, Art der Aufgabe, Plattform (Web), Ladezeit, Anzahl und Dauer der Auswertungen, Fehlerzähler (Protobuf, im Test 38 bis 141 Byte) |
+| Nicht enthalten | Bilder, Videos, Körperpunkte, Posennamen, Nutzer- oder Gerätekennung |
+| Nebenbei sichtbar | wie bei jeder Verbindung IP-Adresse, User-Agent und Herkunft (Adresse der App) |
+
+Laut Google dienen die Daten dazu, MediaPipe zu messen, zu warten und zu verbessern ([Hinweis von Google](https://goo.gle/mediapipe-privacy)). Google schreibt im README der Bibliothek außerdem: „You are responsible for obtaining informed consent from your app users about Google's processing of MediaPipe metrics data as required by applicable law.“ Ob dafür ein Hinweis reicht oder eine Einwilligung nötig ist, hängt vom Einsatz ab (in der EU z. B. DSGVO und TDDDG).
+
+Die Tests fangen diese Meldungen ab, statt sie zu senden, und prüfen, dass sie klein sind und keine Bilddaten enthalten.
+
+## Lizenzen
+
+- MediaPipe Tasks Vision 1.4.0 und das Pose-Landmarker-Modell: Apache 2.0 (Google), siehe `mp/tasks-vision-1.4.0/LICENSE`
+- Inter und Inter Tight: SIL Open Font License 1.1, siehe `fonts/OFL-*.txt`

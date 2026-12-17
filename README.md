@@ -1,27 +1,42 @@
 # fitness-pose-progress-tracker
 
-Web-App, die lokal im Browser läuft: Sie extrahiert Fitness-Posen aus Progress-Videos und macht es so einfacher, den eigenen Fortschritt festzuhalten. Die Posenerkennung (MediaPipe Pose) und die Speicherung (IndexedDB) laufen vollständig auf dem Gerät. Es werden keine Bilder hochgeladen.
+**Körper-Verlauf** ist eine Web-App, die Fitness-Posen aus Progress-Videos extrahiert, damit du deinen Fortschritt ohne Aufwand festhalten kannst. Posenerkennung (MediaPipe Pose Landmarker) und Speicherung (IndexedDB) laufen vollständig auf dem Gerät, es werden keine Bilder hochgeladen.
+
+> **Datenschutz-Hinweis:** Die Posenerkennung nutzt Google MediaPipe Tasks 1.4.0. Die Bibliothek sendet Nutzungsstatistiken (Version, Ladezeit, Anzahl und Dauer der Auswertungen; keine Bilder) an `odml.pa.googleapis.com`. Details siehe [`app/README.md`](app/README.md#datenschutz). Die App weist oben auf jeder Seite darauf hin.
+
+**Live:** https://mindactuate.github.io/fitness-pose-progress-tracker/
+
+Bedienung, Aufbau der App und Datenmodell stehen in [`app/README.md`](app/README.md).
 
 ## Aufbau
 
 | Pfad | Inhalt |
 | --- | --- |
-| `app/index.html` | die ganze App (HTML, CSS, JavaScript) |
-| `app/mp/` | MediaPipe Pose 0.5.1675469404 (Laufzeit + Modell), Details in [`app/README.md`](app/README.md) |
-| `app/fonts/` | selbst gehostete Schriften (keine Anfragen an Google Fonts) |
-| `tests/smoke.cjs` | Smoke-Test in Chromium: Laden, Posenerkennung mit Testbild, Aufnahme mit simulierter Kamera, keine externen Anfragen |
-| `.github/workflows/deploy.yml` | CI/CD: Test bei jedem PR, Deployment auf GitHub Pages bei Merge auf `main` |
+| `app/` | die App: `index.html`, `css/`, `js/` (ES-Module, ohne Build-Schritt), `sw.js` + `manifest.webmanifest` (installierbar, offline), `mp/` (MediaPipe), `fonts/`, `icons/` |
+| `tests/app.spec.cjs` | Ende-zu-Ende-Tests: Laden, Foto übernehmen, Vergleichen, Editor, Posen verwalten, Sicherung (ZIP und alte JSON), Neuladen, Aufnahme mit simulierter Kamera, Bildrate, Umbenennen während der Prüfung, kein Überlauf auf dem Handy |
+| `tests/person.spec.cjs` | Tests mit echtem Personenfoto (MediaPipe-Testbild, wird bei Bedarf geladen): Regelvorschlag, Lernen aus gespeicherten Bildern, Abtasten beim Abspielen und per Springen |
+| `tests/pwa.spec.cjs` | Manifest und Icons, Offline-Start mit Posenerkennung, Teilen an die App |
+| `tests/media/` | kurzes Testvideo mit 25 Bildern/s (mit ffmpeg erzeugtes Testbild) für die Bild-für-Bild-Schritte |
+| `tests/fixtures.cjs` | gemeinsame Helfer; jeder Test schlägt fehl bei JavaScript-Fehlern, HTTP-Fehlern, Anfragen an fremde Server oder Verstößen gegen die Content-Security-Policy. Die MediaPipe-Telemetrie wird abgefangen (nicht gesendet) und auf Größe und Bilddaten geprüft |
+| `tests/serve.cjs` | kleiner statischer Server für die Tests |
+| `playwright.config.cjs` | zwei Projekte: `desktop` (Chrome) und `mobile` (Pixel 7) |
+| `.github/workflows/deploy.yml` | CI/CD: Tests bei jedem PR, Deployment auf GitHub Pages bei Merge auf `main` |
 
 ## Lokal starten
 
-    npm start          # startet python3 -m http.server auf http://localhost:8000
+    npm start          # http://localhost:8000
 
 ## Testen
 
     npm ci
     npx playwright install chromium
-    npm test             # testet app/
-    npm run test:site    # baut _site/ und testet genau das, was deployed wird
+    npm test                      # testet app/ (desktop + mobile)
+    npm test -- --project=mobile  # nur die Handy-Ansicht
+    npm run test:site             # baut _site/ und testet genau das, was deployed wird
+
+Mit `PW_CHROMIUM=/pfad/zu/chrome` nutzen die Tests ein schon installiertes Chromium statt des von Playwright geladenen.
+
+Die Personentests laden einmalig ein Testbild von `storage.googleapis.com` nach `tests/.cache/`. Ohne Netz werden sie übersprungen.
 
 ## Deployment
 

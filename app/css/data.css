@@ -1,0 +1,8 @@
+/* Ansicht „Posen & Daten“ */
+
+.plist { display: grid; gap: 8px; }
+.prow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.prow > span { color: var(--mute); font-size: 14px; white-space: nowrap; }
+.ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+.ask span { flex: 1 1 100%; }
+.drop.restore { min-height: 44px; padding: 0 14px; border-style: solid; border-width: 1px; border-radius: 10px; }
