@@ -4,7 +4,7 @@
 const path = require('path');
 const { test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent } = require('./fixtures.cjs');
 
-test('lädt ohne Fehler, ohne Drittanbieter und mit eigenen Schriften', async ({ page }) => {
+test('lädt ohne Fehler, ohne fremde Dateien und mit eigenen Schriften', async ({ page }) => {
   await openApp(page);
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready;
@@ -15,6 +15,19 @@ test('lädt ohne Fehler, ohne Drittanbieter und mit eigenen Schriften', async ({
   // Stylesheets greifen (z. B. falscher MIME-Typ würde sie stillschweigend verwerfen)
   expect(await page.$eval('nav', (n) => getComputedStyle(n).position)).toBe('sticky');
   expect(await page.$eval('#v-add .card', (c) => getComputedStyle(c).borderRadius)).toBe('14px');
+});
+
+test('weist auf die Nutzungsstatistik von MediaPipe hin', async ({ page }) => {
+  await openApp(page);
+  await expect(page.locator('#telemetryNote')).toBeVisible();
+  await expect(page.locator('#telemetryNote')).toContainText('Nutzungsstatistiken an Google');
+  await page.locator('#telemetryNote [data-goto=privacy]').click();
+  await expect(page.locator('#v-data')).toBeVisible();
+  await expect(page.locator('#privacy')).toBeInViewport();
+  await expect(page.locator('#privacy')).toContainText('odml.pa.googleapis.com');
+  // Die Content-Security-Policy erlaubt genau diesen einen fremden Server
+  const csp = await page.$eval('meta[http-equiv=Content-Security-Policy]', (m) => m.content);
+  expect(/connect-src ([^;]*)/.exec(csp)[1].trim()).toBe("'self' https://odml.pa.googleapis.com");
 });
 
 test('Posenerkennung lädt das Modell beim ersten Bild', async ({ page }) => {

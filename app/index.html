@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Nur eigene Dateien laden und nur mit dem eigenen Server sprechen: Bilder verlassen das Gerät nicht -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://odml.pa.googleapis.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Körper-Verlauf</title>
-<meta name="description" content="Fortschrittsfotos aus Progress-Videos: pro Pose das beste Bild finden und alle Termine im gleichen Maßstab vergleichen. Läuft komplett im Browser, nichts wird hochgeladen.">
+<meta name="description" content="Fortschrittsfotos aus Progress-Videos: pro Pose das beste Bild finden und alle Termine im gleichen Maßstab vergleichen. Die Auswertung läuft im Browser, Bilder werden nicht hochgeladen.">
 <meta name="theme-color" content="#d5dbe0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16191c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -26,7 +26,8 @@
 
 <header class="wrap">
   <h1>Körper-Verlauf</h1>
-  <p>Progress-Video aufnehmen oder laden, pro Pose das beste Bild wählen und alle Termine einer Pose im gleichen Maßstab vergleichen. Alles bleibt auf diesem Gerät.</p>
+  <p>Progress-Video aufnehmen oder laden, pro Pose das beste Bild wählen und alle Termine einer Pose im gleichen Maßstab vergleichen. Deine Bilder bleiben auf diesem Gerät.</p>
+  <p class="notice" id="telemetryNote">Hinweis: Die Posenerkennung (Google MediaPipe) sendet Nutzungsstatistiken an Google, ohne Bilder. <button class="link" data-goto="privacy">Details</button></p>
   <button id="install" hidden>Als App installieren</button>
 </header>
 <nav class="wrap">
@@ -156,12 +157,23 @@
     <p class="hint">Die Bilder liegen in der Datenbank dieses Browsers (IndexedDB). iOS kann sie bei Platzmangel löschen. Speichere deshalb ab und zu eine Sicherung.</p>
     <div class="row"><button class="go" id="backup">Sicherung speichern</button><label class="drop restore">Sicherung laden<input type="file" id="restore" accept=".zip,.json,application/zip,application/json"></label></div>
   </section>
+  <section class="card" id="privacy">
+    <h2>Datenschutz</h2>
+    <p class="hint">Videos, Fotos, Körperpunkte und deine Posen werden nur auf diesem Gerät verarbeitet und gespeichert. Die App hat keinen eigenen Server und lädt nichts davon hoch.</p>
+    <p class="hint"><strong>Ausnahme: Nutzungsstatistiken an Google.</strong> Die Posenerkennung ist die Bibliothek MediaPipe Tasks von Google (Version 1.4.0). Sie sendet beim Start und danach etwa einmal pro Minute, solange die App offen ist, eine kleine Meldung an <code>odml.pa.googleapis.com</code>.</p>
+    <ul class="hint">
+      <li>Inhalt: Version der Bibliothek, Art der Aufgabe (Posenerkennung), Ladezeit, Anzahl und Dauer der Auswertungen, Fehlerzähler.</li>
+      <li>Nicht enthalten: Bilder, Videos, Körperpunkte, Posennamen oder eine Kennung von dir.</li>
+      <li>Wie bei jeder Verbindung sieht Google dabei deine IP-Adresse, deinen Browser und die Adresse dieser App.</li>
+    </ul>
+    <p class="hint">Google verwendet diese Daten nach eigenen Angaben, um MediaPipe zu messen, zu warten und zu verbessern (<a href="https://goo.gle/mediapipe-privacy" target="_blank" rel="noopener">Hinweis von Google zu MediaPipe</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung von Google</a>). Andere Verbindungen nach außen blockiert der Browser über eine Content-Security-Policy.</p>
+  </section>
 </main>
 
 <!-- Das Video-Element für Scan und Bildauswahl; wird je nach Schritt umgehängt -->
 <div id="vhold" aria-hidden="true"><video id="vid" playsinline muted preload="auto" controls></video></div>
 
-<footer class="wrap hint">Posenerkennung: MediaPipe Pose Landmarker, lokal im Browser. Ausrichtung: Skalierung, Verschiebung und optional Drehung über die gewählten Punkte, dazu deine Feinkorrektur. Der Körper selbst wird nicht verzerrt.</footer>
+<footer class="wrap hint">Posenerkennung: Google MediaPipe Pose Landmarker, lokal im Browser (sendet Nutzungsstatistiken an Google, siehe <button class="link" data-goto="privacy">Datenschutz</button>). Ausrichtung: Skalierung, Verschiebung und optional Drehung über die gewählten Punkte, dazu deine Feinkorrektur. Der Körper selbst wird nicht verzerrt.</footer>
 
 </body>
 </html>

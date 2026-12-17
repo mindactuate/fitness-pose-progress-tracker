@@ -151,3 +151,19 @@ button { touch-action: manipulation; }
   .card { padding: 14px; margin-top: 12px; scroll-margin-top: 100px; }
   .card h2 { margin-bottom: 6px; }
 }
+
+/* Hinweis auf Telemetrie und Text-Knöpfe, die wie Links aussehen */
+.notice { margin: 8px 0 0; font-size: 13px; color: var(--mute); }
+button.link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+#privacy ul { padding-left: 20px; }
+#privacy a { color: inherit; }

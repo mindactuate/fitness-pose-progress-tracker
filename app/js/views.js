@@ -22,4 +22,11 @@ export function show(view) {
 
 export function initViews() {
   document.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => show(b.dataset.v)));
+  // Verweise auf einen Abschnitt in „Posen & Daten“ (z. B. Datenschutz)
+  document.querySelectorAll('[data-goto]').forEach((b) =>
+    b.addEventListener('click', () => {
+      show('data');
+      $(b.dataset.goto).scrollIntoView({ block: 'start' });
+    }),
+  );
 }

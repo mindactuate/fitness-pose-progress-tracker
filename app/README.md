@@ -2,7 +2,7 @@
 
 Fortschrittsfotos ohne Gefummel: Du nimmst ein kurzes Video auf, in dem du deine Posen nacheinander hältst. Die App findet die Posen, wählt pro Pose das schärfste Bild und legt alle Termine einer Pose im gleichen Maßstab nebeneinander.
 
-Alles läuft im Browser. Es gibt keinen Server und keine Anfragen an Drittanbieter, und die Bilder verlassen dein Gerät nicht.
+Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlassen dein Gerät nicht. Einzige Verbindung nach außen sind Nutzungsstatistiken der Posenerkennung an Google, siehe [Datenschutz](#datenschutz).
 
 ## So benutzt du die App
 
@@ -42,7 +42,7 @@ Die App ist für aktuelle Versionen von Chrome, Edge, Safari und Firefox gedacht
 
 - **Aufnahme:** Die App nimmt MP4, wenn der Browser es aufnehmen kann (Safari, neuere Chrome-Versionen), sonst WebM.
 - **PNG speichern:** Auf Touch-Geräten öffnet sich das Teilen-Menü, sonst wird die Datei heruntergeladen.
-
+- **Posenerkennung:** MediaPipe 1.4 braucht WebAssembly mit SIMD, also mindestens Safari 16.4 (iOS 16.4), Chrome 91 oder Firefox 89. Auf älteren Geräten startet die App ohne Erkennung, und die Bilder lassen sich über „Selbst wählen“ von Hand übernehmen.
 - **Teilen an die App:** nur auf Android mit installierter App (Web Share Target). iOS bietet das für Web-Apps nicht an.
 - **Scan:** Die App spielt das Video stumm im Schnelldurchlauf ab und wertet dabei Bilder aus (`requestVideoFrameCallback`). Ältere Browser ohne diese Funktion springen Bild für Bild durchs Video. Das geht auch, ist aber vor allem auf iOS langsamer.
 
@@ -65,10 +65,10 @@ Dann http://localhost:8000 öffnen. Es gibt keinen Build-Schritt: Die Dateien in
     sw.js                 Service Worker: Offline-Start, Annehmen geteilter Videos
     manifest.webmanifest  App-Name, Icons, Teilen-Ziel
     icons/                App-Icons
-    mp/                   MediaPipe Tasks Vision 0.10.35 und das Modell „Pose Landmarker (Full)“, siehe mp/README.md
+    mp/                   MediaPipe Tasks Vision 1.4.0 und das Modell „Pose Landmarker (Full)“, siehe mp/README.md
     fonts/                Inter und Inter Tight (variabel, nur lateinische Zeichen, SIL OFL)
 
-Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verbindungen zum eigenen Server. Selbst wenn eine Bibliothek etwas nach außen schicken wollte, würde der Browser es blockieren.
+Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verbindungen zum eigenen Server, dazu als einzige Ausnahme `https://odml.pa.googleapis.com` für die Nutzungsstatistik von MediaPipe. Jede andere Verbindung nach außen blockiert der Browser.
 
 ### Module
 
@@ -141,10 +141,28 @@ Die Vorschaubilder sind nicht enthalten und werden nach dem Laden neu erzeugt. �
 
 Der Service Worker legt drei Zwischenspeicher an:
 - `kv-app`: App-Dateien, zuerst aus dem Netz
-- `kv-assets-v1`: MediaPipe und Schriften, zuerst aus dem Speicher
+- `kv-assets-v2`: MediaPipe und Schriften, zuerst aus dem Speicher
 - `kv-geteilt`: kurz die zuletzt geteilte Datei
+
+## Datenschutz
+
+Videos, Fotos, Körperpunkte, Posennamen und Sicherungen werden nur auf dem Gerät verarbeitet und gespeichert.
+
+**Ausnahme: Nutzungsstatistiken von MediaPipe an Google.** Die Posenerkennung ist `@mediapipe/tasks-vision` 1.4.0 von Google. Seit Version 1.0 sendet die Bibliothek Nutzungsstatistiken. Die App weist oben auf jeder Seite darauf hin und erklärt es unter „Posen & Daten → Datenschutz“.
+
+| | |
+| --- | --- |
+| Empfänger | Google, `POST https://odml.pa.googleapis.com/v1/log` |
+| Zeitpunkt | beim Laden bzw. Schließen der Erkennung und danach etwa einmal pro Minute, solange die App offen ist |
+| Inhalt | Version der Bibliothek, Art der Aufgabe, Plattform (Web), Ladezeit, Anzahl und Dauer der Auswertungen, Fehlerzähler (Protobuf, im Test 38 bis 141 Byte) |
+| Nicht enthalten | Bilder, Videos, Körperpunkte, Posennamen, Nutzer- oder Gerätekennung |
+| Nebenbei sichtbar | wie bei jeder Verbindung IP-Adresse, User-Agent und Herkunft (Adresse der App) |
+
+Laut Google dienen die Daten dazu, MediaPipe zu messen, zu warten und zu verbessern ([Hinweis von Google](https://goo.gle/mediapipe-privacy)). Google schreibt im README der Bibliothek außerdem: „You are responsible for obtaining informed consent from your app users about Google's processing of MediaPipe metrics data as required by applicable law.“ Ob dafür ein Hinweis reicht oder eine Einwilligung nötig ist, hängt vom Einsatz ab (in der EU z. B. DSGVO und TDDDG).
+
+Die Tests fangen diese Meldungen ab, statt sie zu senden, und prüfen, dass sie klein sind und keine Bilddaten enthalten.
 
 ## Lizenzen
 
-- MediaPipe Tasks Vision und das Pose-Landmarker-Modell: Apache 2.0 (Google). Bewusst Version 0.10.35: Ab 1.0 schickt die Bibliothek Nutzungsmetriken an Google.
+- MediaPipe Tasks Vision 1.4.0 und das Pose-Landmarker-Modell: Apache 2.0 (Google), siehe `mp/tasks-vision-1.4.0/LICENSE`
 - Inter und Inter Tight: SIL Open Font License 1.1, siehe `fonts/OFL-*.txt`

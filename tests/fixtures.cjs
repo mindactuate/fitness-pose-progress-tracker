@@ -2,18 +2,34 @@
 // Jeder Test schlägt fehl, wenn die Seite JavaScript-Fehler wirft, eine Datei nicht
 // findet (HTTP >= 400), einen fremden Server anfragt (Datenschutz) oder gegen die
 // Content-Security-Policy verstößt.
+//
+// Einzige erlaubte Ausnahme: die Nutzungsstatistik von MediaPipe an Google (in App und README
+// gekennzeichnet). Die Tests fangen sie ab, statt sie zu senden, und prüfen, dass sie klein ist
+// und keine Bilddaten enthält.
 const base = require('@playwright/test');
+
+const TELEMETRY = /^https:\/\/odml\.pa\.googleapis\.com\/v1\/log$/;
 
 const test = base.test.extend({
   page: async ({ page }, use) => {
     const problems = [];
+    await page.context().route(TELEMETRY, async (route) => {
+      const req = route.request();
+      const body = req.postDataBuffer() || Buffer.alloc(0);
+      if (req.method() !== 'POST') problems.push(`Telemetrie: unerwartete Methode ${req.method()}`);
+      if (body.length > 4096) problems.push(`Telemetrie: ${body.length} Bytes, mehr als erwartet`);
+      const jpeg = body.includes(Buffer.from([0xff, 0xd8, 0xff]));
+      const png = body.includes(Buffer.from('89504e47', 'hex'));
+      if (jpeg || png) problems.push('Telemetrie enthält Bilddaten');
+      await route.fulfill({ status: 200, body: '' });
+    });
     page.on('pageerror', (e) => problems.push(`Seitenfehler: ${e}`));
     page.on('response', (r) => {
       if (r.status() >= 400) problems.push(`HTTP ${r.status()}: ${r.url()}`);
     });
     page.on('request', (r) => {
       const u = new URL(r.url());
-      if (/^https?:$/.test(u.protocol) && u.hostname !== '127.0.0.1') problems.push(`Externe Anfrage: ${r.url()}`);
+      if (/^https?:$/.test(u.protocol) && u.hostname !== '127.0.0.1' && !TELEMETRY.test(r.url())) problems.push(`Externe Anfrage: ${r.url()}`);
     });
     page.on('console', (m) => {
       if (/Content Security Policy/i.test(m.text())) problems.push(`CSP: ${m.text()}`);

@@ -8,7 +8,7 @@
 //   und von der Seite unter ./?geteilt abgeholt.
 
 const SHELL = 'kv-app';
-const ASSETS = 'kv-assets-v1';
+const ASSETS = 'kv-assets-v2';
 const SHARED = 'kv-geteilt';
 const SCOPE = new URL('./', self.location).href;
 

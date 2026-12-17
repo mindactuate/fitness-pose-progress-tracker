@@ -2,6 +2,8 @@
 
 **Körper-Verlauf** ist eine Web-App, die Fitness-Posen aus Progress-Videos extrahiert, damit du deinen Fortschritt ohne Aufwand festhalten kannst. Posenerkennung (MediaPipe Pose Landmarker) und Speicherung (IndexedDB) laufen vollständig auf dem Gerät, es werden keine Bilder hochgeladen.
 
+> **Datenschutz-Hinweis:** Die Posenerkennung nutzt Google MediaPipe Tasks 1.4.0. Die Bibliothek sendet Nutzungsstatistiken (Version, Ladezeit, Anzahl und Dauer der Auswertungen; keine Bilder) an `odml.pa.googleapis.com`. Details siehe [`app/README.md`](app/README.md#datenschutz). Die App weist oben auf jeder Seite darauf hin.
+
 **Live:** https://mindactuate.github.io/fitness-pose-progress-tracker/
 
 Bedienung, Aufbau der App und Datenmodell stehen in [`app/README.md`](app/README.md).
@@ -15,7 +17,7 @@ Bedienung, Aufbau der App und Datenmodell stehen in [`app/README.md`](app/README
 | `tests/person.spec.cjs` | Tests mit echtem Personenfoto (MediaPipe-Testbild, wird bei Bedarf geladen): Regelvorschlag, Lernen aus gespeicherten Bildern, Abtasten beim Abspielen und per Springen |
 | `tests/pwa.spec.cjs` | Manifest und Icons, Offline-Start mit Posenerkennung, Teilen an die App |
 | `tests/media/` | kurzes Testvideo mit 25 Bildern/s (mit ffmpeg erzeugtes Testbild) für die Bild-für-Bild-Schritte |
-| `tests/fixtures.cjs` | gemeinsame Helfer; jeder Test schlägt fehl bei JavaScript-Fehlern, HTTP-Fehlern, Anfragen an fremde Server oder Verstößen gegen die Content-Security-Policy |
+| `tests/fixtures.cjs` | gemeinsame Helfer; jeder Test schlägt fehl bei JavaScript-Fehlern, HTTP-Fehlern, Anfragen an fremde Server oder Verstößen gegen die Content-Security-Policy. Die MediaPipe-Telemetrie wird abgefangen (nicht gesendet) und auf Größe und Bilddaten geprüft |
 | `tests/serve.cjs` | kleiner statischer Server für die Tests |
 | `playwright.config.cjs` | zwei Projekte: `desktop` (Chrome) und `mobile` (Pixel 7) |
 | `.github/workflows/deploy.yml` | CI/CD: Tests bei jedem PR, Deployment auf GitHub Pages bei Merge auf `main` |
@@ -31,6 +33,8 @@ Bedienung, Aufbau der App und Datenmodell stehen in [`app/README.md`](app/README
     npm test                      # testet app/ (desktop + mobile)
     npm test -- --project=mobile  # nur die Handy-Ansicht
     npm run test:site             # baut _site/ und testet genau das, was deployed wird
+
+Mit `PW_CHROMIUM=/pfad/zu/chrome` nutzen die Tests ein schon installiertes Chromium statt des von Playwright geladenen.
 
 Die Personentests laden einmalig ein Testbild von `storage.googleapis.com` nach `tests/.cache/`. Ohne Netz werden sie übersprungen.
 

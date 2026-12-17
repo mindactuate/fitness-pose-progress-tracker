@@ -6,7 +6,7 @@
 
 import { mid, makeCanvas } from './util.js';
 
-const LIB = '../mp/tasks-vision-0.10.35/';
+const LIB = '../mp/tasks-vision-1.4.0/';
 const MODEL = new URL('../mp/pose_landmarker_full.task', import.meta.url).href;
 
 let landmarker = null;

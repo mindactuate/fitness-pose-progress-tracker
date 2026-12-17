@@ -15,6 +15,9 @@ module.exports = defineConfig({
     baseURL: `http://127.0.0.1:${PORT}/`,
     trace: 'off',
     launchOptions: {
+      // Optional ein schon installiertes Chromium statt des von Playwright geladenen
+      // (z. B. PW_CHROMIUM=/pfad/zu/chrome npm test)
+      executablePath: process.env.PW_CHROMIUM || undefined,
       // Simulierte Kamera, damit die Aufnahme in der App testbar ist
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
     },
