@@ -1,27 +1,36 @@
 # fitness-pose-progress-tracker
 
-Web-App, die lokal im Browser läuft: Sie extrahiert Fitness-Posen aus Progress-Videos und macht es so einfacher, den eigenen Fortschritt festzuhalten. Die Posenerkennung (MediaPipe Pose) und die Speicherung (IndexedDB) laufen vollständig auf dem Gerät. Es werden keine Bilder hochgeladen.
+**Körper-Verlauf** ist eine Web-App, die Fitness-Posen aus Progress-Videos extrahiert, damit du deinen Fortschritt ohne Aufwand festhalten kannst. Posenerkennung (MediaPipe Pose) und Speicherung (IndexedDB) laufen vollständig auf dem Gerät, es werden keine Bilder hochgeladen.
+
+**Live:** https://mindactuate.github.io/fitness-pose-progress-tracker/
+
+Bedienung, Aufbau der App und Datenmodell stehen in [`app/README.md`](app/README.md).
 
 ## Aufbau
 
 | Pfad | Inhalt |
 | --- | --- |
-| `app/index.html` | die ganze App (HTML, CSS, JavaScript) |
-| `app/mp/` | MediaPipe Pose 0.5.1675469404 (Laufzeit + Modell), Details in [`app/README.md`](app/README.md) |
-| `app/fonts/` | selbst gehostete Schriften (keine Anfragen an Google Fonts) |
-| `tests/smoke.cjs` | Smoke-Test in Chromium: Laden, Posenerkennung mit Testbild, Aufnahme mit simulierter Kamera, keine externen Anfragen |
-| `.github/workflows/deploy.yml` | CI/CD: Test bei jedem PR, Deployment auf GitHub Pages bei Merge auf `main` |
+| `app/` | die App: `index.html`, `css/`, `js/` (ES-Module, ohne Build-Schritt), `mp/` (MediaPipe), `fonts/` |
+| `tests/app.spec.cjs` | Ende-zu-Ende-Tests: Laden, Foto übernehmen, Vergleichen, Editor, Posen verwalten, Sicherung, Neuladen, Aufnahme mit simulierter Kamera, kein Überlauf auf dem Handy |
+| `tests/person.spec.cjs` | Tests mit echtem Personenfoto (MediaPipe-Testbild, wird bei Bedarf geladen): Regelvorschlag und Lernen aus gespeicherten Bildern |
+| `tests/fixtures.cjs` | gemeinsame Helfer; jeder Test schlägt fehl bei JavaScript-Fehlern, HTTP-Fehlern oder Anfragen an fremde Server |
+| `tests/serve.cjs` | kleiner statischer Server für die Tests |
+| `playwright.config.cjs` | zwei Projekte: `desktop` (Chrome) und `mobile` (Pixel 7) |
+| `.github/workflows/deploy.yml` | CI/CD: Tests bei jedem PR, Deployment auf GitHub Pages bei Merge auf `main` |
 
 ## Lokal starten
 
-    npm start          # startet python3 -m http.server auf http://localhost:8000
+    npm start          # http://localhost:8000
 
 ## Testen
 
     npm ci
     npx playwright install chromium
-    npm test             # testet app/
-    npm run test:site    # baut _site/ und testet genau das, was deployed wird
+    npm test                      # testet app/ (desktop + mobile)
+    npm test -- --project=mobile  # nur die Handy-Ansicht
+    npm run test:site             # baut _site/ und testet genau das, was deployed wird
+
+Die Personentests laden einmalig ein Testbild von `storage.googleapis.com` nach `tests/.cache/`. Ohne Netz werden sie übersprungen.
 
 ## Deployment
 
