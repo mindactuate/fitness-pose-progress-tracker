@@ -637,6 +637,67 @@ test('synchroner Zoom: Doppelklick vergrößert alle Bilder, ziehen verschiebt, 
   }
 });
 
+test('Vollbild: alle Termine in einer Zeile, hochkant gedreht, Zoom und Schließen', async ({ page }, info) => {
+  await openApp(page);
+  const dates = ['2025-12-08', '2025-12-14', '2026-10-29'];
+  await addPhotoAsNewPose(page, 'Vorne V', '#557799');
+  await page.locator('#date').fill(dates[0]);
+  await saveSelection(page);
+  for (const [i, color] of ['#995577', '#779955'].entries()) {
+    await page.locator('[data-v=add]').click();
+    await page.setInputFiles('#file', { name: `b${i}.png`, mimeType: 'image/png', buffer: await syntheticPng(page, color) });
+    await expect(page.locator('#st')).toHaveText('Foto geladen.');
+    await page.locator('#extraRows [data-xi="0"]').fill('Vorne V');
+    await page.locator('#extraRows [data-xadd="0"]').click();
+    await page.locator('#date').fill(dates[i + 1]);
+    await saveSelection(page);
+  }
+  // alle drei Termine auswählen
+  await page.getByText('14. Dez. 2025').first().click();
+  await page.locator('#fsOpen').click();
+  const fsOut = page.locator('#fsOut');
+  await expect(page.locator('#fs')).toBeVisible();
+  await expect(fsOut).toHaveAttribute('data-cols', '3');
+  const mobile = info.project.name === 'mobile';
+  await expect(page.locator('#fs')).toHaveClass(mobile ? /rot/ : /^$/);
+  // passt in den Bildschirm
+  const vp = page.viewportSize(), b = await fsOut.boundingBox();
+  expect(b.x).toBeGreaterThanOrEqual(-1);
+  expect(b.y).toBeGreaterThanOrEqual(-1);
+  expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
+  expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1);
+  // hochkant gedreht: das Bild ist auf dem Bildschirm höher als breit
+  if (mobile) expect(b.height).toBeGreaterThan(b.width);
+
+  await fsOut.dblclick({ position: { x: b.width * 0.5, y: b.height * 0.5 } });
+  await expect(fsOut).toHaveAttribute('data-zoom', '2.50');
+  const c1 = (await fsOut.getAttribute('data-center')).split(',').map(Number);
+  // nach unten ziehen: hochkant (gedreht) verschiebt das waagerecht, sonst senkrecht
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx, cy + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => fsOut.getAttribute('data-center')).not.toBe(c1.join(','));
+  const c2 = (await fsOut.getAttribute('data-center')).split(',').map(Number);
+  if (mobile) {
+    expect(c2[0]).toBeLessThan(c1[0]);
+    expect(Math.abs(c2[1] - c1[1])).toBeLessThan(2);
+  } else {
+    expect(c2[1]).toBeLessThan(c1[1]);
+    expect(Math.abs(c2[0] - c1[0])).toBeLessThan(2);
+  }
+
+  await page.locator('#fsClose').click();
+  await expect(page.locator('#fs')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+  // wieder geöffnet: Zoom zurückgesetzt; Esc schließt
+  await page.locator('#fsOpen').click();
+  await expect(fsOut).toHaveAttribute('data-zoom', '1.00');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#fs')).toBeHidden();
+});
+
 test('Rücken: Merkpunkte setzen, im anderen Bild vorschlagen und bestätigen', async ({ page }) => {
   await openApp(page);
   await addPhotoAsNewPose(page, 'Rücken 3', '#557799');

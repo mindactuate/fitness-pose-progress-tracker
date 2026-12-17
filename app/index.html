@@ -103,7 +103,7 @@
       <div class="scroll" id="strip"></div>
       <div class="row"><div class="seg" id="modes"><button data-m="side" class="on">Nebeneinander</button><button data-m="wipe">Wischen</button><button data-m="blend">Überblenden</button><button data-m="time">Verlauf</button></div></div>
       <canvas id="out" class="view"></canvas>
-      <div class="row" id="zoomRow"><p class="hint" id="zoomHint">Doppelt tippen vergrößert eine Stelle in allen Bildern gleichzeitig. Vergrößert: ziehen verschiebt, zwei Finger zoomen, nochmal doppelt tippen zeigt wieder alles.</p><button id="zoomReset" hidden>Ganzes Bild</button></div>
+      <div class="row" id="zoomRow"><p class="hint" id="zoomHint">Doppelt tippen vergrößert eine Stelle in allen Bildern gleichzeitig. Vergrößert: ziehen verschiebt, zwei Finger zoomen, nochmal doppelt tippen zeigt wieder alles.</p><button id="zoomReset" hidden>Ganzes Bild</button><button id="fsOpen">Vollbild</button></div>
       <div class="row" id="timeRow" hidden>
         <label class="rng"><span id="timeT">Termin</span><input type="range" id="tIdx" min="0" max="0" value="0"></label>
         <button id="play">Abspielen</button>
@@ -174,6 +174,11 @@
     <p class="hint">Google verwendet diese Daten nach eigenen Angaben, um MediaPipe zu messen, zu warten und zu verbessern (<a href="https://goo.gle/mediapipe-privacy" target="_blank" rel="noopener">Hinweis von Google zu MediaPipe</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung von Google</a>). Andere Verbindungen nach außen blockiert der Browser über eine Content-Security-Policy.</p>
   </section>
 </main>
+
+<!-- Vollbild-Vergleich: alle Termine in einer Zeile, hochkant um 90° gedreht -->
+<div id="fs" hidden role="dialog" aria-modal="true" aria-label="Vergleich im Vollbild">
+  <div id="fsStage"><canvas id="fsOut" class="view"></canvas><p id="fsHint"></p><button id="fsClose" aria-label="Vollbild schließen">✕</button></div>
+</div>
 
 <!-- Das Video-Element für Scan und Bildauswahl; wird je nach Schritt umgehängt -->
 <div id="vhold" aria-hidden="true"><video id="vid" playsinline muted preload="auto" controls></video></div>

@@ -22,6 +22,9 @@ canvas.view.zoomed { cursor: grab; }
 
 /* Editor */
 #ed { display: block; width: 100%; max-height: 60vh; touch-action: none; background: var(--bg); border-radius: 10px; }
+/* Beim Ziehen von Punkten nichts markieren (iOS markiert sonst Hinweistexte) */
+#ed, .edwrap, canvas.view { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html.dragging, html.dragging * { -webkit-user-select: none !important; user-select: none !important; }
 #prev { max-height: 48vh; width: auto; max-width: 100%; margin: 0 auto; }
 .edgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
 .edwrap { display: grid; place-items: center; }
@@ -37,4 +40,17 @@ canvas.view.zoomed { cursor: grab; }
   /* Ausrichtungs-Punkte kompakt in zwei Spalten */
   #use { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
   #use .hint { grid-column: 1 / -1; margin: 0; }
+  /* Vergleichsbild bis an den Rand der Karte, damit es so groß wie möglich ist */
+  #out { width: calc(100% + 28px); margin: 0 -14px; border-radius: 0; }
 }
+
+/* Vollbild-Vergleich */
+#fs { position: fixed; inset: 0; z-index: 1000; background: #000; overscroll-behavior: contain; }
+#fsStage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; }
+#fs.rot #fsStage { transform: translate(-50%, -50%) rotate(90deg); }
+#fsOut { border-radius: 0; background: #000; cursor: zoom-in; }
+#fsClose {
+  position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; min-height: 0; padding: 0;
+  border-radius: 50%; background: rgba(20, 22, 25, .8); color: #fff; border: 1px solid rgba(255, 255, 255, .25); font-size: 20px;
+}
+#fsHint { position: absolute; left: 12px; bottom: 6px; margin: 0; color: rgba(255, 255, 255, .6); font-size: 13px; pointer-events: none; }
