@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Körper-Verlauf</title>
+<meta name="claude:search" content="Ein Fortschritts-Tagebuch für den Körper: Man lädt kurze Progress-Videos, die App zeigt für jede gespeicherte Pose die besten Vorschläge aus dem Video, man wählt einen aus oder sucht das Bild selbst Bild für Bild im Player. Bilder derselben Pose lassen sich nach Datum auswählen, im gleichen Maßstab ausrichten, nebeneinander, per Wischen, überblendet oder als Verlauf vergleichen und im Editor nachjustieren. Alles bleibt lokal im Browser.">
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Inter;font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-latin-wght.woff2) format("woff2-variations")}
+@font-face{font-family:"Inter Tight";font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/inter-tight-latin-wght.woff2) format("woff2-variations")}
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#22272b);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4b545b,#9aa4ab);--line:light-dark(#b7c0c7,#353c42);--red:#e8251a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.1;margin:0}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+button,select,input[type=date],input[type=text]{font:600 15px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+input[type=date],input[type=text],select{font-weight:500;font-size:16px}
+button{cursor:pointer}button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.hint{color:var(--mute);font-size:14px;margin:6px 0}
+.card{background:var(--panel);border-radius:14px;padding:16px;margin-top:16px}
+.card{scroll-margin-top:110px}.card h2{font-size:clamp(22px,4vw,30px);margin-bottom:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:10px 0}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:500}
+.chk input{width:22px;height:22px;accent-color:var(--red)}
+.rng{display:grid;gap:2px;font-weight:500;flex:1 1 200px}.rng input{width:100%;accent-color:var(--red);height:32px}
+.scroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.tile{flex:none;width:112px;scroll-snap-align:start;border:2px solid var(--line);border-radius:10px;padding:4px;background:var(--panel);color:var(--ink);display:grid;gap:3px;text-align:left;font:500 12px/1.25 Inter,sans-serif;min-height:0;cursor:pointer}
+.tile img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:6px;background:#000;display:block}
+.tile.sel{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.tile.act{display:grid;place-items:center;text-align:center;font-weight:600;font-size:13px;aspect-ratio:auto;min-height:120px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:24px 0 6px}
+header h1{font-size:clamp(32px,6vw,46px)}
+header p{margin:6px 0 0;color:var(--mute);max-width:64ch}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0}
+#st{font-weight:600;min-height:1.5em;margin:4px 0 0}#st.err{color:var(--red)}
+</style>
+<header class="wrap">
+  <h1>Körper-Verlauf</h1>
+  <p>Progress-Video laden, pro Pose das beste Bild wählen und alle Termine einer Pose im gleichen Maßstab vergleichen. Alles bleibt auf diesem Gerät.</p>
+</header>
+<nav class="wrap"><div class="seg"><button data-v="add" class="on">Hinzufügen</button><button data-v="cmp">Vergleichen</button><button data-v="data">Posen &amp; Daten</button></div>
+<p id="st" role="status">Posenerkennung wird geladen …</p></nav>
+
+<!-- ============ Hinzufügen ============ -->
+<style>
+.drop{position:relative;display:grid;place-items:center;min-height:120px;border:2px dashed var(--line);border-radius:14px;text-align:center;font-weight:600;padding:14px}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop small{display:block;color:var(--mute);font-weight:400}
+.prog{height:8px;border-radius:4px;background:var(--bg);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--red)}
+.prow2{border-top:1px solid var(--line);padding:12px 0}
+.prow2 h3{font-size:19px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.prow2 h3 small{font:500 13px Inter;color:var(--mute)}
+.refimg{width:34px;height:60px;object-fit:cover;border-radius:5px;background:#000}
+.newrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.newrow input{flex:1 1 160px}
+.prow2.check{border-left:4px solid #f0a500;padding-left:10px}
+.prow2.slim{padding:8px 0}.prow2.slim h3{font-size:16px}.prow2.slim button{min-height:36px;font-size:14px}
+.badge{font:600 12px/1 Inter,sans-serif;padding:5px 8px;border-radius:99px;background:var(--bg);color:var(--mute);white-space:nowrap}
+.badge.ok{background:#16a06a;color:#fff}.badge.check{background:#f0a500;color:#111}
+#sum{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;font-weight:600;margin:8px 0}
+.savebar{position:sticky;bottom:0;z-index:4;background:var(--panel);border-top:1px solid var(--line);margin:0 -16px -16px;padding:10px 16px;border-radius:0 0 14px 14px}
+.savebar .row{margin:0}
+.stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#fineT{font:600 15px Inter;font-variant-numeric:tabular-nums}
+.addgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.drop.cam{border-style:solid;border-color:var(--red);cursor:pointer;background:var(--panel);color:var(--ink);font:600 16px Inter,sans-serif}
+.stage{position:relative;margin:0 auto;background:#000;border-radius:10px;overflow:hidden;max-width:100%}
+.stage video,.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage.mirror video,.stage.mirror img{transform:scaleX(-1)}
+.stage img{pointer-events:none}
+#camCount{position:absolute;inset:0;display:grid;place-items:center;font:700 min(30vw,160px)/1 "Inter Tight",Inter,sans-serif;color:#fff;text-shadow:0 2px 16px #000;pointer-events:none}
+#camRec{position:absolute;top:10px;left:10px;background:var(--red);color:#fff;font:700 14px Inter,sans-serif;padding:4px 10px;border-radius:99px;font-variant-numeric:tabular-nums}
+#camFit{position:absolute;left:10px;right:10px;bottom:10px;text-align:center;font:600 14px Inter,sans-serif;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.6);color:#fff}
+#camFit.ok{background:rgba(22,160,106,.85)}
+</style>
+<main id="v-add" class="wrap">
+  <section class="card">
+    <h2>Video aufnehmen oder laden</h2>
+    <div class="addgrid">
+      <button class="drop cam" id="camOpen" hidden><span>Jetzt aufnehmen<small>mit deinem letzten Bild als Vorlage</small></span></button>
+      <label class="drop"><span>Progress-Video wählen<small>iOS bereitet große Videos manchmal einige Sekunden vor</small></span><input type="file" id="file" accept="video/*,image/*"></label>
+    </div>
+    <div id="scan" hidden>
+      <p id="meta" class="hint"></p>
+      <div class="prog"><i id="bar"></i></div>
+      <p id="scanTx" class="hint"></p>
+      <div id="vscan"></div>
+    </div>
+  </section>
+
+  <section class="card" id="camS" hidden>
+    <h2>Aufnehmen</h2>
+    <p class="hint">Handy fest aufstellen, so weit zurückgehen, dass du von Kopf bis Fuß im Bild bist, und dich mit der Vorlage (dein letztes Bild) decken. Dann jede Pose etwa 3 Sekunden halten.</p>
+    <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camRec" hidden></div><div id="camFit" hidden></div></div>
+    <div class="row"><button class="go" id="camRecBtn">Aufnahme starten</button><button id="camClose">Schließen</button></div>
+    <div class="row">
+      <label>Selbstauslöser <select id="camDelay"><option value="0">aus</option><option value="5">5 s</option><option value="10" selected>10 s</option></select></label>
+      <button id="camFlip">Kamera wechseln</button>
+    </div>
+    <div class="row" id="ghostRow">
+      <label>Vorlage <select id="ghostSel"></select></label>
+      <label class="rng" id="ghostL"><span>Deckkraft der Vorlage</span><input type="range" id="ghostA" min="10" max="80" value="35"></label>
+    </div>
+  </section>
+
+  <section class="card" id="res" hidden>
+    <h2>Posen in diesem Video</h2>
+    <div id="sum" role="status"></div>
+    <p class="hint">Sichere Treffer sind schon ausgewählt. Gelb markierte Posen kurz prüfen: Tippe auf ein Bild, um es zu wählen, oder suche es mit „Selbst wählen“ Bild für Bild im Video.</p>
+    <div class="row"><label>Aufnahmedatum <input type="date" id="date"></label></div>
+    <div id="poseRows"></div>
+    <div id="extraS" class="prow2" hidden>
+      <h3>Weitere gehaltene Posen im Video</h3>
+      <p class="hint">Diese Posen passen zu keiner gespeicherten. Gib einen Namen ein, um sie als neue Pose aufzunehmen.</p>
+      <div id="extraRows" class="scroll"></div>
+    </div>
+    <div class="prow2"><button id="addOwn">+ Weitere Pose selbst im Video wählen</button></div>
+    <div class="savebar"><div class="row"><button class="go" id="saveSel">Auswahl speichern</button><span id="saveMsg" role="status" style="font-weight:600"></span></div></div>
+  </section>
+
+  <section class="card" id="fine" hidden>
+    <h2 id="fineH">Bild wählen</h2>
+    <div class="row" id="fineNameRow" hidden><input type="text" id="fineName" placeholder="Name der neuen Pose, z. B. Lat-Spread" aria-label="Name der neuen Pose" style="flex:1 1 220px"></div>
+    <div id="vslot"></div>
+    <label class="rng" style="margin-top:8px"><span>Position <span id="fineT">0,00 s</span></span><input type="range" id="fineR" min="0" max="1" step="0.001" value="0"></label>
+    <div class="stepper"><button data-step="-1">−1 s</button><button data-step="-f">−1 Bild</button><button data-step="+f">+1 Bild</button><button data-step="+1">+1 s</button></div>
+    <div class="row"><button class="go" id="fineTake">Dieses Bild nehmen</button><button id="fineCancel">Abbrechen</button></div>
+  </section>
+</main>
+
+<!-- ============ Vergleichen ============ -->
+<style>
+canvas.view{display:block;width:100%;height:auto;border-radius:10px;background:#111}
+#tx{font-size:14px;color:var(--mute);margin:10px 0 0}
+#shot{max-width:100%;margin-top:12px;border-radius:10px}
+#warn{display:grid;gap:6px;margin-top:10px}
+.w{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px}
+.w b{color:var(--red)}
+#ed{display:block;width:100%;max-height:60vh;touch-action:none;background:var(--bg);border-radius:10px}
+.edgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;align-items:start}
+.edwrap{display:grid;place-items:center}
+</style>
+<main id="v-cmp" class="wrap" hidden>
+  <section class="card">
+    <div class="seg" id="poseTabs"></div>
+    <p class="hint" id="cmpEmpty">Noch keine Bilder. Lade zuerst ein Video unter „Hinzufügen“.</p>
+    <div id="cmpBody" hidden>
+      <p class="hint">Tippe Termine an, um sie in den Vergleich aufzunehmen. Der neueste ausgewählte Termin ist die Referenz.</p>
+      <div class="scroll" id="strip"></div>
+      <div class="row"><div class="seg" id="modes"><button data-m="side" class="on">Nebeneinander</button><button data-m="wipe">Wischen</button><button data-m="blend">Überblenden</button><button data-m="time">Verlauf</button></div></div>
+      <div class="row" id="timeRow" hidden>
+        <label class="rng"><span id="timeT">Termin</span><input type="range" id="tIdx" min="0" max="0" value="0"></label>
+        <button id="play">Abspielen</button>
+      </div>
+      <div class="row">
+        <label class="rng" id="mixL" hidden><span id="mixT">Teilung</span><input type="range" id="mix" min="0" max="100" value="50"></label>
+        <label class="rng"><span>Ausschnitt</span><input type="range" id="zoom" min="180" max="420" value="270"></label>
+      </div>
+      <div class="row" id="use"></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="rot"> Drehung ausgleichen</label>
+        <label class="chk"><input type="checkbox" id="lines" checked> Hilfslinien</label>
+      </div>
+      <canvas id="out" class="view"></canvas>
+      <p id="tx"></p>
+      <div id="warn"></div>
+      <div class="row"><button class="go" id="savePng">Als PNG speichern</button><button id="openEd">Ausrichtung bearbeiten</button></div>
+      <img id="shot" alt="Vergleichsbild zum Sichern" hidden>
+    </div>
+  </section>
+
+  <section class="card" id="edS" hidden>
+    <h2>Ausrichtung bearbeiten</h2>
+    <div class="row"><label>Bild <select id="edSel"></select></label></div>
+    <div class="edgrid">
+      <div>
+        <p class="hint">Punkte ziehen. Beim Ziehen zeigt eine Lupe die Stelle vergrößert.</p>
+        <div class="edwrap"><canvas id="ed"></canvas></div>
+      </div>
+      <div>
+        <p class="hint">Vorschau: dieses Bild halbtransparent über der Referenz.</p>
+        <canvas id="prev" class="view" style="max-height:48vh;width:auto;max-width:100%;margin:0 auto"></canvas>
+        <div class="row"><label class="rng"><span>Größe <b id="aSv"></b></span><input type="range" id="aS" min="85" max="115" step="0.5" value="100"></label></div>
+        <div class="row"><label class="rng"><span>Links / rechts <b id="aXv"></b></span><input type="range" id="aX" min="-20" max="20" step="0.5" value="0"></label></div>
+        <div class="row"><label class="rng"><span>Hoch / runter <b id="aYv"></b></span><input type="range" id="aY" min="-20" max="20" step="0.5" value="0"></label></div>
+        <div class="row"><label class="rng"><span>Drehung <b id="aRv"></b></span><input type="range" id="aR" min="-6" max="6" step="0.1" value="0"></label></div>
+        <p class="hint">Feinkorrektur zusätzlich zur automatischen Ausrichtung. Verschiebung in Prozent der Rumpflänge.</p>
+      </div>
+    </div>
+    <div class="row"><button id="aReset">Feinkorrektur zurücksetzen</button><button id="edDone">Fertig</button><button id="edDel">Bild löschen</button><span id="delAsk" hidden>Wirklich löschen? <button id="delYes" class="go">Löschen</button> <button id="delNo">Abbrechen</button></span></div>
+  </section>
+</main>
+
+<!-- ============ Posen & Daten ============ -->
+<style>
+.plist{display:grid;gap:8px}
+.prow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.prow input{flex:1 1 180px}
+.prow span{color:var(--mute);font-size:14px;min-width:70px}
+</style>
+<main id="v-data" class="wrap" hidden>
+  <section class="card">
+    <h2>Posen</h2>
+    <p class="hint">Neue Bilder werden der Pose zugeordnet, deren gespeicherte Bilder am ähnlichsten sind. Beim Löschen einer Pose werden auch ihre Bilder gelöscht.</p>
+    <div class="plist" id="plist"></div>
+    <div class="row"><input type="text" id="newPose" placeholder="Neue Pose, z. B. Bizeps vorne" aria-label="Name der neuen Pose"><button id="addPose">Hinzufügen</button></div>
+  </section>
+  <section class="card">
+    <h2>Speicher &amp; Sicherung</h2>
+    <p class="hint" id="storeTx"></p>
+    <p class="hint">Die Bilder liegen in der Datenbank dieses Browsers (IndexedDB). iOS kann sie bei Platzmangel löschen. Speichere deshalb ab und zu eine Sicherung.</p>
+    <div class="row"><button class="go" id="backup">Sicherung speichern</button><label class="drop" style="min-height:44px;padding:0 14px;border-style:solid;border-width:1px;border-radius:10px">Sicherung laden<input type="file" id="restore" accept=".json,application/json"></label></div>
+  </section>
+</main>
+<div id="vhold" aria-hidden="true" style="position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;overflow:hidden;pointer-events:none"><video id="vid" playsinline muted preload="auto" controls></video></div>
+<footer class="wrap hint" style="padding:20px 16px 40px">Posenerkennung: MediaPipe Pose, lokal im Browser. Ausrichtung: Skalierung, Verschiebung und optional Drehung über die gewählten Punkte, dazu deine Feinkorrektur. Der Körper selbst wird nicht verzerrt.</footer>
+
+<script src="mp/pose.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const st=(t,e)=>{$('st').textContent=t;$('st').className=e?'err':''};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+const fmtD=d=>d?new Date(d+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'}):'ohne Datum';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ================= Speicher (IndexedDB) =================
+let db=null;const mem={entries:new Map(),meta:new Map()};
+function idb(){return new Promise(res=>{try{const r=indexedDB.open('koerper-verlauf',1);r.onupgradeneeded=()=>{r.result.createObjectStore('entries',{keyPath:'id'});r.result.createObjectStore('meta')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+const tx=(s,m)=>db.transaction(s,m).objectStore(s);
+const req=r=>new Promise((a,b)=>{r.onsuccess=()=>a(r.result);r.onerror=()=>b(r.error)});
+async function putEntry(e){mem.entries.set(e.id,e);if(!db)return;
+  try{await new Promise((a,b)=>{const t=db.transaction('entries','readwrite');t.objectStore('entries').put(e);t.oncomplete=a;t.onerror=()=>b(t.error);t.onabort=()=>b(t.error||new Error('abgebrochen'))})}
+  catch(err){db=null;storeErr=String(err&&(err.name||err.message)||err);throw err}}
+let storeErr='';
+async function delEntry(id){mem.entries.delete(id);if(db)await req(tx('entries','readwrite').delete(id))}
+async function allEntries(){if(db){try{const a=await req(tx('entries').getAll());a.forEach(e=>mem.entries.set(e.id,e))}catch(e){db=null}}return [...mem.entries.values()]}
+async function setMeta(k,v){mem.meta.set(k,v);if(db)try{await req(tx('meta','readwrite').put(v,k))}catch(e){}}
+async function getMeta(k){if(!db)return mem.meta.get(k);return req(tx('meta').get(k))}
+
+let POSES=['Vorne locker','Vorne angespannt','Seite','Rücken'];
+let ENTRIES=[];
+async function reload(){ENTRIES=(await allEntries()).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.created-b.created);renderPoseUI();renderCmp()}
+
+// ================= Posenerkennung =================
+let pose=null,resolveRes=null;
+async function initPose(){
+  try{
+    if(!window.Pose)throw 0;
+    const p=new Pose({locateFile:f=>'mp/'+f});
+    p.setOptions({modelComplexity:1,smoothLandmarks:false,enableSegmentation:false,minDetectionConfidence:0.4,minTrackingConfidence:0.4});
+    p.onResults(r=>{resolveRes&&resolveRes(r)});
+    await p.initialize();pose=p;st('Bereit.');
+  }catch(e){st('Die Posenerkennung ließ sich nicht laden. Bilder kannst du über „Selbst wählen“ von Hand übernehmen.',true)}
+}
+// MediaPipe verarbeitet immer nur ein Bild; Aufrufe (Scan, Kamera-Prüfung) laufen nacheinander.
+let detQ=Promise.resolve();
+function detect(src){const r=detQ.then(()=>detect1(src));detQ=r.catch(()=>{});return r}
+async function detect1(src){
+  if(!pose)return null;
+  const r=await new Promise((res,rej)=>{resolveRes=res;pose.send({image:src}).catch(rej)});
+  return r.poseLandmarks||null;
+}
+const LM=[0,11,12,13,14,15,16,23,24,25,26];
+// Deskriptor: Körperpunkte relativ zur Rumpfmitte, in Rumpflängen
+function desc(lm){
+  const g=i=>lm[i],sm=mid([g(11).x,g(11).y],[g(12).x,g(12).y]),hm=mid([g(23).x,g(23).y],[g(24).x,g(24).y]);
+  const c=mid(sm,hm),s=Math.hypot(hm[0]-sm[0],hm[1]-sm[1])||1,v=[];
+  for(const i of LM){const p=g(i),w=Math.min(1,(p.visibility??1)*1.4);v.push((p.x-c[0])/s*w,(p.y-c[1])/s*w)}
+  v.push((g(0).visibility??1)>0.6?0.6:0);return v;
+}
+const dist=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=(a[i]-b[i])**2;return Math.sqrt(s/a.length)};
+function ptsFrom(lm,W,H){
+  const g=j=>[lm[j].x*W,lm[j].y*H];const P={nose:g(0),ls:g(11),rs:g(12),lh:g(23),rh:g(24)};
+  const sm=mid(P.ls,P.rs),hm=mid(P.lh,P.rh);P.navel=[sm[0]+(hm[0]-sm[0])*.62,sm[1]+(hm[1]-sm[1])*.62];return P;
+}
+function guessPts(W,H){return{nose:[.5*W,.2*H],ls:[.36*W,.34*H],rs:[.64*W,.34*H],lh:[.4*W,.62*H],rh:[.6*W,.62*H],navel:[.5*W,.54*H]}}
+function classify(d){
+  let best=null;
+  for(const e of ENTRIES){if(!e.desc||e.desc.length!==d.length)continue;const x=dist(d,e.desc);if(!best||x<best.d)best={d:x,pose:e.pose}}
+  return best;
+}
+function sharp(src,w=140){
+  const h=Math.round(w*(src.height||src.videoHeight)/(src.width||src.videoWidth)),c=new OffscreenCanvasOr(w,h),x=c.getContext('2d',{willReadFrequently:true});
+  x.drawImage(src,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
+  let s=0,s2=0,n=0;for(let y=1;y<h-1;y++)for(let x2=1;x2<w-1;x2++){const i=y*w+x2,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l;s2+=l*l;n++}
+  return s2/n-(s/n)**2;
+}
+function OffscreenCanvasOr(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+
+// ================= QuickTime-Metadaten (Datum, Objektiv) =================
+async function qtMeta(file){
+  const out={};const rd=(a,b)=>file.slice(a,b).arrayBuffer();let pos=0;
+  try{
+    while(pos+8<=file.size){
+      const h=new DataView(await rd(pos,pos+16));let size=h.getUint32(0);const t=String.fromCharCode(...new Uint8Array(h.buffer,4,4));
+      if(size==1)size=Number(h.getBigUint64(8));else if(size==0)size=file.size-pos;if(size<8)break;
+      if(t=='moov'){const dv=new DataView(await rd(pos,pos+size));walk(dv,8,size,out);break}
+      pos+=size;
+    }
+  }catch(e){}
+  return out;
+  function cc(dv,o){return String.fromCharCode(dv.getUint8(o),dv.getUint8(o+1),dv.getUint8(o+2),dv.getUint8(o+3))}
+  function walk(dv,s,e,out,keys){
+    let o=s;
+    while(o+8<=e){const sz=dv.getUint32(o),t=cc(dv,o+4);if(sz<8||o+sz>e)break;
+      if(['trak','mdia','minf','udta','moov'].includes(t))walk(dv,o+8,o+sz,out);
+      else if(t=='meta'){const qt=cc(dv,o+12)=='hdlr';const ctx={keys:{}};walkMeta(dv,qt?o+8:o+12,o+sz,out,ctx)}
+      o+=sz}
+  }
+  function walkMeta(dv,s,e,out,ctx){
+    let o=s;const td=new TextDecoder();
+    while(o+8<=e){const sz=dv.getUint32(o),t=cc(dv,o+4);if(sz<8||o+sz>e)break;
+      if(t=='keys'){const n=dv.getUint32(o+12);let p=o+16;for(let i=1;i<=n;i++){const ks=dv.getUint32(p);ctx.keys[i]=td.decode(new Uint8Array(dv.buffer,dv.byteOffset+p+8,ks-8));p+=ks}}
+      if(t=='ilst'){let p=o+8;while(p+8<o+sz){const is=dv.getUint32(p),idx=dv.getUint32(p+4);let q=p+8;
+          while(q+16<=p+is){const ds=dv.getUint32(q);if(cc(dv,q+4)=='data'){const ty=dv.getUint32(q+8)&0xffffff;if(ty==1)out[ctx.keys[idx]||idx]=td.decode(new Uint8Array(dv.buffer,dv.byteOffset+q+16,ds-16))}q+=ds||is}
+          p+=is}}
+      o+=sz}
+  }
+}
+
+// ================= Hinzufügen =================
+const vid=$('vid');
+function frameCanvas(src,maxW){const W=src.videoWidth||src.naturalWidth||src.width,H=src.videoHeight||src.naturalHeight||src.height,s=maxW?Math.min(1,maxW/W):1;const c=OffscreenCanvasOr(Math.round(W*s),Math.round(H*s));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
+let seekMiss=0;
+function seek(t){return new Promise(res=>{let ok=false;const done=()=>{if(ok)return;ok=true;vid.removeEventListener('seeked',onS);res()},onS=()=>done();vid.addEventListener('seeked',onS);vid.currentTime=t;setTimeout(()=>{if(!ok)seekMiss++;done()},2500)})}
+const isoDay=d=>{const z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
+
+
+// grobe Regeln für den allerersten Vorschlag (danach lernt die App aus deinen Zuordnungen)
+function ruleGuess(lm){
+  const P=i=>lm[i],sm=mid([P(11).x,P(11).y],[P(12).x,P(12).y]),hm=mid([P(23).x,P(23).y],[P(24).x,P(24).y]),T=Math.hypot(hm[0]-sm[0],hm[1]-sm[1])||1;
+  const sw=Math.abs(P(11).x-P(12).x)/T,face=P(0).visibility>0.6;
+  if(sw<0.45)return 'Seite';if(!face)return 'Rücken';
+  const ang=(a,b,c)=>{const v1=[P(a).x-P(b).x,P(a).y-P(b).y],v2=[P(c).x-P(b).x,P(c).y-P(b).y];return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)||1))))*180/Math.PI};
+  const bent=ang(11,13,15)<150&&ang(12,14,16)<150,up=P(15).y<P(13).y&&P(16).y<P(14).y;
+  return bent||up?'Vorne angespannt':'Vorne locker';
+}
+
+const toJpeg=c=>new Promise(r=>{try{c.toBlob(b=>{if(b)r(b);else{const d=c.toDataURL('image/jpeg',0.9),bin=atob(d.split(',')[1]),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);r(new Blob([u],{type:'image/jpeg'}))}},'image/jpeg',0.9)}catch(e){r(null)}});
+const uid=()=>{try{return crypto.randomUUID()}catch(e){return Date.now().toString(36)+Math.random().toString(36).slice(2)}};
+
+
+// ================= Gemeinsames =================
+const blobOf=e=>e.img instanceof Blob?e.img:new Blob([e.img.buf],{type:e.img.type||'image/jpeg'});
+const sizeOf=e=>e.img?(e.img.size??e.img.buf?.byteLength??0):0;
+const urlCache=new Map(),imgCache=new Map();
+const urlOf=e=>{if(!urlCache.has(e.id))urlCache.set(e.id,URL.createObjectURL(blobOf(e)));return urlCache.get(e.id)};
+// Speicher eines gelöschten Bildes freigeben (Blob-URL und dekodiertes Bild)
+function forget(id){const u=urlCache.get(id);if(u)URL.revokeObjectURL(u);urlCache.delete(id);imgCache.delete(id)}
+function img(e){if(imgCache.has(e.id))return imgCache.get(e.id);const p=new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=urlOf(e)});imgCache.set(e.id,p);return p}
+const fmtS=t=>t.toFixed(2).replace('.',',')+' s';
+let dl=null;window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
+async function offer(name,blob){
+  if(dl){try{await dl.save({filename:name,data:blob});return true}catch(e){if(e&&e.code=='declined')return true}}
+  try{const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);return true}catch(e){return false}
+}
+const examples=p=>ENTRIES.filter(e=>e.pose===p&&e.desc).slice(-12);
+function poseDist(d,p){let b=Infinity;for(const e of examples(p))if(e.desc.length===d.length)b=Math.min(b,dist(d,e.desc));return b}
+
+// ================= Hinzufügen =================
+let SCAN=null,PICK=new Map(),EXTRA=[],scanning=false,curLens='';
+// Das Video bleibt geöffnet, solange man Bilder darin wählt. Danach geben wir es frei:
+// iOS hält sonst Datei und Decoder im Speicher, und bei großen Videos stürzt Safari ab.
+let vidUrl=null;
+function releaseVideo(){vid.pause();vid.removeAttribute('src');vid.load();if(vidUrl){URL.revokeObjectURL(vidUrl);vidUrl=null}}
+const videoUrl=b=>{releaseVideo();return vidUrl=URL.createObjectURL(b)};
+
+$('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)handleFile(f)});
+async function handleFile(f){
+  if(scanning)return;closeCam();
+  $('res').hidden=true;$('fine').hidden=true;PICK=new Map();EXTRA=[];
+  try{
+    if(/^video\//.test(f.type)||/\.(mov|mp4|m4v)$/i.test(f.name))await scanVideo(f);
+    else await addImage(f);
+  }catch(err){st('Fehler beim Lesen: '+(err&&err.message||err),true);scanning=false}
+}
+
+async function capture(t,search){
+  // search: um t herum ±2 Videobilder nach dem schärfsten suchen
+  let bt=t;
+  if(search){let bs=-1;for(const dt of [-2,-1,0,1,2].map(k=>k/30)){const tt=Math.max(0,Math.min(SCAN.D-0.01,t+dt));await seek(tt);const v=sharp(frameCanvas(vid,480));if(v>bs){bs=v;bt=tt}}}
+  await seek(bt);
+  const full=frameCanvas(vid,1440),W=full.width,H=full.height;
+  let lm=null;try{lm=await detect(frameCanvas(vid,960))}catch(e){}
+  const blob=await toJpeg(full);const th=frameCanvas(full,240).toDataURL('image/jpeg',0.8);
+  full.width=full.height=1;
+  return{t:bt,blob,thumb:th,W,H,lm,d:lm?desc(lm):null,pts:lm?ptsFrom(lm,W,H):guessPts(W,H)};
+}
+
+async function addImage(f){
+  releaseVideo();
+  const im=new Image(),u=URL.createObjectURL(f);try{await new Promise((a,b)=>{im.onload=a;im.onerror=b;im.src=u})}finally{URL.revokeObjectURL(u)}
+  $('date').value=isoDay(new Date(f.lastModified));curLens='';
+  const full=frameCanvas(im,1440);let lm=null;try{lm=await detect(frameCanvas(im,960))}catch(e){}
+  const c={t:null,blob:await toJpeg(full),thumb:frameCanvas(full,240).toDataURL('image/jpeg',0.8),W:full.width,H:full.height,lm,d:lm?desc(lm):null};
+  c.pts=lm?ptsFrom(lm,c.W,c.H):guessPts(c.W,c.H);
+  SCAN={D:0,samples:[],segs:[],file:f,image:true};
+  for(const p of POSES){const has=examples(p).length;let sc=c.d&&has?poseDist(c.d,p):Infinity;PICK.set(p,{cands:[],sel:-1})}
+  // Foto der ähnlichsten Pose vorschlagen
+  let best=null;for(const p of POSES){const ex=examples(p).length;const d=c.d&&ex?poseDist(c.d,p):Infinity;if(d<(best?.d??Infinity))best={p,d}}
+  if(!best&&c.lm){const g=ruleGuess(c.lm);if(POSES.includes(g))best={p:g,d:0.3}}
+  if(best&&best.d<0.6){c.score=best.d;PICK.get(best.p).cands.push(c);PICK.get(best.p).sel=0}else EXTRA.push({c,name:''});
+  showRes();st('Foto geladen.');
+}
+
+async function scanVideo(f){
+  scanning=true;$('scan').hidden=false;$('bar').style.width='0';st('Lese Video …');
+  const meta=await qtMeta(f);
+  const cd=meta['com.apple.quicktime.creationdate'];curLens=meta['com.apple.quicktime.camera.lens_model']||'';
+  const d=cd?new Date(cd.replace(/([+-]\d\d)(\d\d)$/,'$1:$2')):new Date(f.lastModified);
+  $('date').value=isNaN(d)?isoDay(new Date(f.lastModified)):isoDay(d);
+  $('meta').textContent=`${f.name} · ${(f.size/1e6).toFixed(0)} MB · Aufnahme ${isNaN(d)?'unbekannt':d.toLocaleString('de-DE')}${curLens?' · '+curLens:''}`;
+  showVid('scan');st('Bereite Video vor …');
+  // wie in der Version, die bei dir lief: Quelle setzen und geduldig auf die Metadaten warten
+  const open=src=>new Promise(r=>{const t0=performance.now();let iv=null;
+    const fin=v=>{clearInterval(iv);vid.onloadedmetadata=vid.onerror=null;r(v)};
+    vid.onloadedmetadata=()=>fin('ok');vid.onerror=()=>fin('err');
+    iv=setInterval(()=>{const s=Math.round((performance.now()-t0)/1000);$('scanTx').textContent=`Video wird geöffnet … ${s} s`;if(s>=180)fin('timeout')},1000);
+    vid.src=src;if(vid.readyState>=1)fin('ok')});
+  let res=await open(videoUrl(f));
+  if(res==='err'){const code=vid.error?.code;$('scanTx').textContent=`Erster Versuch gescheitert (Fehler ${code??'?'}), versuche es mit anderem Typ …`;res=await open(videoUrl(new Blob([f],{type:'video/mp4'})))}
+  if(res!=='ok'){st('Das Video ließ sich im Browser nicht öffnen.',true);$('scanTx').textContent=`${res==='timeout'?'Nach 3 Minuten keine Antwort.':'Fehler '+(vid.error?.code??'?')+(vid.error?.message?' ('+vid.error.message+')':'')+'.'} Schick mir diesen Text, dann kann ich gezielt nachbessern.`;scanning=false;return}
+  try{await vid.play();vid.pause()}catch(e){}
+  if(!isFinite(vid.duration)){$('scanTx').textContent='Ermittle die Länge der Aufnahme …';
+    await new Promise(r=>{const h=()=>{if(isFinite(vid.duration)){vid.removeEventListener('durationchange',h);r()}};vid.addEventListener('durationchange',h);vid.currentTime=1e101;setTimeout(r,8000)});
+    if(!isFinite(vid.duration)){st('Die Länge der Aufnahme ließ sich nicht ermitteln.',true);scanning=false;return}
+    await seek(0)}
+  seekMiss=0;
+  const D=vid.duration;SCAN={D,samples:[],segs:[],file:f};
+  $('fineR').max=D;
+  if(!pose){st('Ohne Posenerkennung: wähle die Bilder mit „Selbst wählen“.',true);for(const p of POSES)PICK.set(p,{cands:[],sel:-1});scanning=false;showRes();return}
+  try{pose.reset()}catch(e){}
+  const S=SCAN.samples;
+  const step=D>90?0.4:D>45?0.3:0.25,t0=performance.now();
+  for(let t=0.05;t<D;t+=step){
+    await seek(t);const c=frameCanvas(vid,480);let lm=null;try{lm=await detect(c)}catch(e){}
+    S.push({t,lm,d:lm?desc(lm):null,sh:sharp(c)});
+    const p=Math.min(1,t/D);$('bar').style.width=(p*80)+'%';const el=(performance.now()-t0)/1000,rest=p>0.03?Math.round(el/p-el):null;$('scanTx').textContent=`Analysiere … ${Math.round(p*100)} %`+(rest!=null?` · noch etwa ${rest<60?rest+' s':Math.round(rest/60)+' min'}`:'')+(seekMiss>3?' · das Springen im Video ist hier langsam':'');
+  }
+  // Bewegung je Bild (Abstand zum Nachbarn)
+  for(let i=0;i<S.length;i++){const a=S[i-1],b=S[i],c=S[i+1];const m=[a,c].filter(x=>x&&x.d&&b.d).map(x=>dist(x.d,b.d));b.mo=m.length?Math.min(...m):1}
+  // gehaltene Abschnitte
+  const segs=[];let cur=null;
+  for(let i=1;i<S.length;i++){const s=S[i],p=S[i-1];const still=s.d&&p.d&&dist(s.d,p.d)<0.08;if(still){if(!cur){cur=[p];segs.push(cur)}cur.push(s)}else cur=null}
+  const mean=a=>a[0].d.map((_,k)=>a.reduce((x,s)=>x+s.d[k],0)/a.length);
+  const M=[];for(const a of segs.filter(a=>a.length>=4)){const s={a,m:mean(a)};const l=M[M.length-1];if(l&&dist(l.m,s.m)<0.12&&a[0].t-l.a[l.a.length-1].t<1.6){l.a.push(...a);l.m=mean(l.a)}else M.push(s)}
+  for(const s of M){const cut=Math.max(1,Math.floor(s.a.length*.2)),core=s.a.length>4?s.a.slice(cut,-cut):s.a;
+    const near=core.slice().sort((x,y)=>dist(x.d,s.m)-dist(y.d,s.m)).slice(0,Math.max(1,Math.ceil(core.length/2)));s.best=near.sort((x,y)=>y.sh-x.sh)[0]}
+  SCAN.segs=M;
+  // Vorschläge je Pose
+  const plan=[];
+  const withEx=POSES.filter(p=>examples(p).length);
+  for(const p of POSES){
+    let list=[];
+    if(examples(p).length){
+      const sc=S.filter(s=>s.d).map(s=>({s,pd:poseDist(s.d,p),score:poseDist(s.d,p)+0.6*s.mo})).filter(x=>x.pd<0.6).sort((a,b)=>a.score-b.score);
+      for(const x of sc){if(list.length>=3)break;if(list.every(y=>Math.abs(y.s.t-x.s.t)>1.2))list.push(x)}
+    }else{
+      list=M.filter(s=>s.best.lm&&ruleGuess(s.best.lm)===p).sort((a,b)=>b.a.length-a.a.length).slice(0,3).map(s=>({s:s.best,pd:0.3,score:0.3,rule:true}));
+    }
+    plan.push({p,list});
+  }
+  // gehaltene Posen, die zu nichts passen
+  const used=plan.flatMap(x=>x.list.map(y=>y.s.t));
+  const extras=M.filter(s=>(withEx.length?Math.min(...withEx.map(p=>poseDist(s.best.d,p))):1)>0.45&&used.every(t=>Math.abs(t-s.best.t)>1.0));
+  // Bilder in voller Auflösung holen
+  const total=plan.reduce((n,x)=>n+x.list.length,0)+extras.length;let done=0;
+  const capCache=new Map();
+  const cap=async t=>{const k=Math.round(t*4);if(!capCache.has(k))capCache.set(k,await capture(t,true));done++;$('bar').style.width=(80+20*done/Math.max(1,total))+'%';$('scanTx').textContent=`Hole die besten Bilder … ${done} von ${total}`;return capCache.get(k)};
+  for(const {p,list} of plan){
+    const cands=[];for(const x of list){const c={...(await cap(x.s.t))};c.score=x.pd;c.rule=!!x.rule;cands.push(c)}
+    PICK.set(p,{cands,sel:cands.length&&(cands[0].rule||cands[0].score<0.4)?0:-1});
+  }
+  // dasselbe Videobild nicht für zwei Posen vorauswählen: die ähnlichste Pose bekommt es
+  const taken=[];
+  for(const [p,P] of [...PICK.entries()].filter(([p,P])=>P.cands.length).sort((a,b)=>a[1].cands[0].score-b[1].cands[0].score)){
+    P.sel=P.cands.findIndex(c=>(c.rule||c.score<0.4)&&taken.every(t=>Math.abs(t-c.t)>0.5));if(P.sel>=0)taken.push(P.cands[P.sel].t);
+  }
+  for(const s of extras)EXTRA.push({c:await cap(s.best.t),name:''});
+  $('bar').style.width='100%';
+  const found=[...PICK.values()].filter(x=>x.cands.length).length;
+  $('scanTx').textContent=`${M.length} gehaltene Posen erkannt · Vorschläge für ${found} gespeicherte Pose${found==1?'':'n'} · ${EXTRA.length} weitere`;
+  st('Fertig. Prüfe die Vorschläge.');scanning=false;showRes();
+  $('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
+}
+
+// Status einer Pose im aktuellen Video:
+// ok    = Bild gewählt und sicher (gute Übereinstimmung, selbst gewählt oder von dir angetippt)
+// check = bitte prüfen (nur grobe Regel ohne gespeicherte Beispiele, oder Vorschläge ohne Auswahl)
+// none  = nichts gefunden
+function poseState(P){
+  const c=P.cands[P.sel];
+  if(c)return c.custom||P.touched||(!c.rule&&c.score<0.4)?'ok':'check';
+  return P.cands.length&&!P.touched?'check':'none';
+}
+const BADGE={ok:'<span class="badge ok">✓ sicher</span>',check:'<span class="badge check">Bitte prüfen</span>',none:'<span class="badge">Nicht gefunden</span>'};
+function showRes(){
+  $('res').hidden=false;
+  const cnt={ok:0,check:0,none:0};
+  const rows=POSES.map(p=>{
+    const P=PICK.get(p)||{cands:[],sel:-1};PICK.set(p,P);
+    const ex=ENTRIES.filter(e=>e.pose===p),last=ex[ex.length-1],state=poseState(P);cnt[state]++;
+    const head=`${last?`<img class="refimg" src="${urlOf(last)}" alt="">`:''}${esc(p)} ${BADGE[state]} <small>${ex.length?ex.length+' Bild'+(ex.length==1?'':'er')+' bisher':'noch leer'}</small>`;
+    if(!P.cands.length)return `<div class="prow2 slim" data-row="${esc(p)}"><h3>${head}${SCAN?.image?'':` <button data-own="${esc(p)}">Selbst wählen</button>`}</h3></div>`;
+    const tiles=P.cands.map((c,i)=>`<button class="tile${P.sel===i?' sel':''}" data-p="${esc(p)}" data-i="${i}" aria-pressed="${P.sel===i}"><img src="${c.thumb}" alt=""><span>${c.t!=null?fmtS(c.t):'Foto'}${c.custom?' · selbst gewählt':c.rule?' · Vorschlag':` · ${Math.round(Math.max(0,1-c.score/0.6)*100)} %`}</span></button>`).join('');
+    return `<div class="prow2${state==='check'?' check':''}" data-row="${esc(p)}"><h3>${head}</h3>
+      <div class="scroll" style="margin-top:8px">${tiles}${SCAN?.image?'':`<button class="tile act" data-own="${esc(p)}">Selbst wählen</button>`}<button class="tile act${P.sel===-1?' sel':''}" data-none="${esc(p)}">Nicht in diesem Video</button></div></div>`;
+  }).join('');
+  $('poseRows').innerHTML=rows;
+  const n=[...PICK.values()].filter(x=>x.sel>=0).length;
+  $('sum').innerHTML=[`${n} Pose${n==1?'':'n'} ausgewählt`,cnt.check?`<span class="badge check">${cnt.check} bitte prüfen</span>`:'',!cnt.check&&n?'<span class="badge ok">alles klar, einfach speichern</span>':''].filter(Boolean).join(' ');
+  $('extraS').hidden=!EXTRA.length;
+  $('extraRows').innerHTML=EXTRA.map((x,i)=>`<div class="tile" style="width:150px;cursor:default"><img src="${x.c.thumb}" alt=""><span>${x.c.t!=null?fmtS(x.c.t):'Foto'}</span><input type="text" data-xi="${i}" placeholder="Name" aria-label="Name der neuen Pose" style="min-height:40px;padding:0 8px"><button data-xadd="${i}" style="min-height:40px">Als neue Pose</button></div>`).join('');
+  $('addOwn').hidden=!!SCAN?.image;
+  updSaveBtn();
+}
+function updSaveBtn(){const n=[...PICK.values()].filter(x=>x.sel>=0).length;$('saveSel').textContent=n?`Auswahl speichern (${n} Pose${n==1?'':'n'})`:'Auswahl speichern';}
+$('poseRows').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.own){openFine({pose:b.dataset.own});return}
+  const p=b.dataset.p??b.dataset.none;const P=PICK.get(p);if(!P)return;
+  P.sel=b.dataset.none!=null?-1:+b.dataset.i;P.touched=true;showRes();
+});
+$('extraRows').addEventListener('click',async e=>{
+  const i=e.target.dataset.xadd;if(i==null)return;
+  const inp=$('extraRows').querySelector(`[data-xi="${i}"]`),name=inp.value.trim();if(!name){inp.focus();st('Gib der neuen Pose einen Namen.',true);return}
+  const x=EXTRA[+i];if(!POSES.includes(name)){POSES.push(name);await setMeta('poses',POSES)}
+  const P=PICK.get(name)||{cands:[],sel:-1};x.c.custom=false;x.c.score=0;x.c.rule=true;P.cands.unshift(x.c);P.sel=0;PICK.set(name,P);EXTRA.splice(+i,1);showRes();renderPoseUI();st(`Pose „${name}“ angelegt.`);
+});
+
+// ---------- Feinauswahl im Player
+let fineFor=null;
+function showVid(where){const v=$('vid');const css='width:100%;background:#000;border-radius:10px;display:block;max-height:';
+  if(where==='fine'||where===true){$('vslot').append(v);v.style.cssText=css+'58vh'}else{$('vscan').append(v);v.style.cssText=css+'34vh'}}
+function openFine(o){showVid('fine');
+  if(!SCAN||SCAN.image)return;fineFor=o;$('fine').hidden=false;
+  $('fineNameRow').hidden=!o.isNew;$('fineName').value='';
+  $('fineH').textContent=o.isNew?'Neue Pose im Video wählen':`Bild wählen für „${o.pose}“`;
+  const P=o.pose&&PICK.get(o.pose),c=P&&P.cands[P.sel];
+  seek(c&&c.t!=null?c.t:vid.currentTime||0).then(updFine);
+  $('fine').scrollIntoView({block:'start'});
+}
+function updFine(){$('fineT').textContent=fmtS(vid.currentTime||0);$('fineR').value=vid.currentTime||0}
+$('fineR').addEventListener('input',e=>{vid.currentTime=+e.target.value;$('fineT').textContent=fmtS(+e.target.value)});
+document.querySelectorAll('[data-step]').forEach(b=>b.addEventListener('click',async()=>{
+  const s=b.dataset.step,dt=s=='-1'?-1:s=='+1'?1:s=='-f'?-1/60:1/60;
+  await seek(Math.max(0,Math.min(SCAN.D-0.001,(vid.currentTime||0)+dt)));updFine();
+}));
+vid.addEventListener('seeked',updFine);
+$('fineCancel').addEventListener('click',()=>{$('fine').hidden=true;fineFor=null;showVid('scan')});
+$('fineTake').addEventListener('click',async()=>{
+  if(!fineFor)return;let name=fineFor.pose;
+  if(fineFor.isNew){name=$('fineName').value.trim();if(!name){$('fineName').focus();st('Gib der neuen Pose einen Namen.',true);return}if(!POSES.includes(name)){POSES.push(name);await setMeta('poses',POSES);renderPoseUI()}}
+  $('fineTake').disabled=true;st('Übernehme Bild …');
+  const c=await capture(vid.currentTime,false);c.custom=true;c.score=0;
+  const P=PICK.get(name)||{cands:[],sel:-1};P.cands.unshift(c);P.sel=0;PICK.set(name,P);
+  $('fineTake').disabled=false;$('fine').hidden=true;fineFor=null;showVid('scan');showRes();st(`Bild für „${name}“ übernommen.`);
+  [...$('poseRows').querySelectorAll('[data-row]')].find(r=>r.dataset.row===name)?.scrollIntoView({block:'center'});
+});
+$('addOwn').addEventListener('click',()=>openFine({isNew:true}));
+
+$('saveSel').addEventListener('click',async()=>{
+  const msg=(t,e)=>{$('saveMsg').textContent=t;st(t,e)};
+  const take=[...PICK.entries()].filter(([p,P])=>P.sel>=0).map(([p,P])=>[p,P.cands[P.sel]]);
+  if(!take.length){msg('Wähle zuerst bei mindestens einer Pose ein Bild.',true);return}
+  $('saveSel').disabled=true;msg('Speichere …');let memOnly=false;
+  try{
+    for(const [p,c] of take){
+      const e={id:uid(),pose:p,date:$('date').value||'',created:Date.now(),img:{buf:await c.blob.arrayBuffer(),type:'image/jpeg'},W:c.W,H:c.H,pts:c.pts,desc:c.d,src:SCAN?.file?.name||'',t:c.t,lens:curLens,adj:{s:1,dx:0,dy:0,r:0}};
+      try{await putEntry(e)}catch(err){memOnly=true}
+    }
+  }catch(err){msg('Fehler beim Speichern: '+(err&&err.message||err),true);$('saveSel').disabled=false;return}
+  $('saveSel').disabled=false;$('saveMsg').textContent='';$('res').hidden=true;$('scan').hidden=true;$('fine').hidden=true;
+  PICK=new Map();EXTRA=[];SCAN=null;releaseVideo();
+  await reload();cmpPose=take[0][0];cmpSel.delete(cmpPose);show('cmp');
+  st(memOnly?`${take.length} Bild(er) übernommen, aber nur bis zum Schließen: Dauerhaft speichern ging hier nicht. Speichere unter „Posen & Daten“ eine Sicherung.`:`${take.length} Bild(er) gespeichert.`,memOnly);
+});
+
+// ================= Aufnehmen =================
+// Kamera im Browser: Vorschau mit halbtransparenter Vorlage (letztes Bild einer Pose),
+// Live-Prüfung, ob der ganze Körper im Bild ist, Selbstauslöser, danach der normale Scan.
+const cam=$('cam');
+let camStream=null,camFacing='user',rec=null,recChunks=[],recT0=0,recTimer=null,countT=null,fitLoop=null,wake=null;
+const canRecord=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder&&window.isSecureContext);
+$('camOpen').hidden=!canRecord;
+const recType=()=>['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}})||'';
+function ghostOptions(){
+  const withImg=POSES.filter(p=>ENTRIES.some(e=>e.pose===p));
+  const cur=$('ghostSel').value;
+  $('ghostSel').innerHTML='<option value="">keine</option>'+withImg.map(p=>`<option>${esc(p)}</option>`).join('');
+  $('ghostSel').value=withImg.includes(cur)?cur:(withImg[0]||'');$('ghostRow').hidden=!withImg.length;
+  updGhost();
+}
+function updGhost(){
+  const p=$('ghostSel').value,L=ENTRIES.filter(e=>e.pose===p),e=L[L.length-1];
+  $('ghost').hidden=!e;$('ghostL').hidden=!e;if(e)$('ghost').src=urlOf(e);
+  $('ghost').style.opacity=$('ghostA').value/100;
+}
+$('ghostSel').addEventListener('change',updGhost);$('ghostA').addEventListener('input',updGhost);
+function layoutStage(){const w=cam.videoWidth,h=cam.videoHeight;if(!w||!h)return;const S=$('stage');S.style.aspectRatio=`${w}/${h}`;S.style.width=`min(100%, calc(58vh * ${w/h}))`}
+cam.addEventListener('loadedmetadata',layoutStage);cam.addEventListener('resize',layoutStage);
+async function startCam(){
+  stopCamStream();
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:camFacing},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
+  }catch(err){st('Kein Zugriff auf die Kamera'+(err?.name==='NotAllowedError'?': Bitte erlaube den Zugriff in den Browser-Einstellungen.':'.'),true);closeCam();return false}
+  const s=camStream.getVideoTracks()[0]?.getSettings?.()||{};
+  $('stage').classList.toggle('mirror',(s.facingMode||camFacing)==='user');
+  cam.srcObject=camStream;try{await cam.play()}catch(e){}
+  return true;
+}
+function stopCamStream(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}cam.srcObject=null}
+async function openCam(){
+  if(scanning)return;
+  $('res').hidden=true;$('fine').hidden=true;$('scan').hidden=true;releaseVideo();
+  $('camS').hidden=false;ghostOptions();setRecUI(false);
+  if(!await startCam())return;
+  try{wake=await navigator.wakeLock?.request?.('screen')}catch(e){}
+  $('camS').scrollIntoView({block:'start'});st('Kamera bereit.');
+  fitCheck();
+}
+function closeCam(){
+  if(rec&&rec.state!=='inactive'){rec.onstop=null;rec.stop()}rec=null;
+  clearInterval(recTimer);clearInterval(countT);clearTimeout(fitLoop);fitLoop=null;countT=null;
+  stopCamStream();$('camS').hidden=true;$('camCount').hidden=true;$('camRec').hidden=true;$('camFit').hidden=true;
+  try{wake?.release()}catch(e){}wake=null;
+}
+// Prüft zweimal pro Sekunde, ob Kopf und Füße zu sehen sind (nur vor der Aufnahme)
+async function fitCheck(){
+  clearTimeout(fitLoop);fitLoop=null;
+  if($('camS').hidden||!camStream)return;
+  if(pose&&!rec&&!countT&&cam.videoWidth){
+    let lm=null;try{lm=await detect(cam)}catch(e){}
+    if($('camS').hidden)return;
+    const el=$('camFit');el.hidden=false;
+    if(!lm){el.className='';el.textContent='Keine Person erkannt'}
+    else{
+      const vis=i=>(lm[i].visibility??1)>0.5,inside=i=>lm[i].x>0.01&&lm[i].x<0.99&&lm[i].y>0.01&&lm[i].y<0.99;
+      const miss=[];if(!(vis(0)&&inside(0)))miss.push('Kopf');if(!((vis(27)&&inside(27))||(vis(28)&&inside(28))))miss.push('Füße');
+      el.className=miss.length?'':'ok';el.textContent=miss.length?`${miss.join(' und ')} nicht im Bild: weiter zurück oder Handy anders stellen`:'✓ Ganzer Körper im Bild';
+    }
+  }
+  fitLoop=setTimeout(fitCheck,500);
+}
+const audio=()=>beep.ctx||(beep.ctx=new (window.AudioContext||window.webkitAudioContext)());
+function beep(f=880,ms=180){try{const C=audio(),o=C.createOscillator(),g=C.createGain();o.frequency.value=f;g.gain.value=0.15;o.connect(g).connect(C.destination);o.start();o.stop(C.currentTime+ms/1000)}catch(e){}}
+function setRecUI(on){$('camRecBtn').textContent=on?'Stoppen und auswerten':'Aufnahme starten';$('camFlip').disabled=on;$('camDelay').disabled=on}
+$('camOpen').addEventListener('click',openCam);
+$('camClose').addEventListener('click',()=>{closeCam();st('Bereit.')});
+$('camFlip').addEventListener('click',async()=>{camFacing=camFacing==='user'?'environment':'user';await startCam()});
+$('camRecBtn').addEventListener('click',()=>{
+  if(countT){clearInterval(countT);countT=null;$('camCount').hidden=true;setRecUI(false);st('Selbstauslöser abgebrochen.');return}
+  if(rec){rec.stop();return}
+  if(!camStream)return;
+  try{audio().resume()}catch(e){}// Ton im Klick freischalten (iOS)
+  let n=+$('camDelay').value;
+  if(!n){startRec();return}
+  $('camFit').hidden=true;$('camCount').hidden=false;$('camCount').textContent=n;$('camRecBtn').textContent='Abbrechen';
+  countT=setInterval(()=>{n--;if(n>0){$('camCount').textContent=n;if(n<=3)beep(660,120);return}clearInterval(countT);countT=null;$('camCount').hidden=true;startRec()},1000);
+});
+function startRec(){
+  const type=recType();
+  try{rec=new MediaRecorder(camStream,{...(type?{mimeType:type}:{}),videoBitsPerSecond:8e6})}catch(e){try{rec=new MediaRecorder(camStream)}catch(err){st('Aufnehmen wird von diesem Browser nicht unterstützt.',true);return}}
+  recChunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)recChunks.push(e.data)};
+  rec.onstop=finishRec;rec.start(1000);recT0=performance.now();beep(1040,300);
+  $('camFit').hidden=true;$('camRec').hidden=false;setRecUI(true);
+  const tick=()=>{const t=Math.floor((performance.now()-recT0)/1000);$('camRec').textContent=`● ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;if(t>=180)rec?.stop()};tick();
+  recTimer=setInterval(tick,500);st('Aufnahme läuft. Halte jede Pose etwa 3 Sekunden.');
+}
+async function finishRec(){
+  clearInterval(recTimer);const type=(rec?.mimeType||recType()||'video/webm').split(';')[0];rec=null;
+  const blob=new Blob(recChunks,{type});recChunks=[];closeCam();
+  if(!blob.size){st('Die Aufnahme ist leer.',true);return}
+  const f=new File([blob],`Aufnahme-${isoDay(new Date())}.${type.includes('mp4')?'mp4':'webm'}`,{type,lastModified:Date.now()});
+  await handleFile(f);
+}
+
+// ================= Vergleichen =================
+let cmpPose=null,mode='side',playT=null;const cmpSel=new Map();
+const KEYS=[{k:'nose',c:'#e8251a',on:false},{k:'ls',c:'#1f7ae0',on:true},{k:'rs',c:'#1f7ae0',on:true},{k:'navel',c:'#f0a500',on:false},{k:'lh',c:'#16a06a',on:true},{k:'rh',c:'#16a06a',on:true}];
+$('use').innerHTML='<span class="hint">Ausrichten nach:</span>'+[['nose','Kopf'],['ls','Schultern'],['navel','Bauchnabel'],['lh','Hüfte']].map(([k,n])=>{const K=KEYS.find(x=>x.k==k);return `<label class="chk"><input type="checkbox" data-k="${k}" ${K.on?'checked':''}><span style="width:12px;height:12px;border-radius:50%;background:${K.c}"></span>${n}</label>`}).join('');
+$('use').addEventListener('change',e=>{const k=e.target.dataset.k,set=k=='ls'?['ls','rs']:k=='lh'?['lh','rh']:[k];KEYS.forEach(K=>{if(set.includes(K.k))K.on=e.target.checked});drawAll()});
+const poseEntries=()=>ENTRIES.filter(e=>e.pose===cmpPose);
+function selected(){const L=poseEntries(),S=cmpSel.get(cmpPose);return L.filter(e=>S&&S.has(e.id))}
+function renderCmp(){
+  const counts=Object.fromEntries(POSES.map(p=>[p,ENTRIES.filter(e=>e.pose===p).length]));
+  if(!cmpPose||!counts[cmpPose])cmpPose=POSES.find(p=>counts[p])||POSES[0];
+  $('poseTabs').innerHTML=POSES.map(p=>`<button data-p="${esc(p)}" class="${p===cmpPose?'on':''}" ${counts[p]?'':'disabled'}>${esc(p)} (${counts[p]})</button>`).join('');
+  const L=poseEntries();$('cmpEmpty').hidden=!!L.length;$('cmpBody').hidden=!L.length;if(!L.length){$('edS').hidden=true;return}
+  let S=cmpSel.get(cmpPose);if(S)for(const id of [...S])if(!L.some(e=>e.id===id))S.delete(id);
+  if(!S||!S.size){S=new Set([L[0].id,L[L.length-1].id]);cmpSel.set(cmpPose,S)}
+  $('strip').innerHTML=L.map(e=>`<button class="tile${S.has(e.id)?' sel':''}" data-id="${e.id}" aria-pressed="${S.has(e.id)}"><img src="${urlOf(e)}" alt=""><span>${esc(fmtD(e.date))}${e.t!=null?'<br>'+fmtS(e.t):''}</span></button>`).join('');
+  const n=selected().length;$('tIdx').max=Math.max(0,n-1);if(+$('tIdx').value>n-1)$('tIdx').value=n-1;
+  drawAll();
+}
+$('poseTabs').addEventListener('click',e=>{const p=e.target.closest('button')?.dataset.p;if(p){cmpPose=p;stopPlay();$('edS').hidden=true;renderCmp()}});
+$('strip').addEventListener('click',e=>{const id=e.target.closest('button')?.dataset.id;if(!id)return;const S=cmpSel.get(cmpPose);if(S.has(id)){if(S.size>1)S.delete(id)}else S.add(id);renderCmp()});
+document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x==b));
+  $('mixL').hidden=mode=='side'||mode=='time';$('mixT').textContent=mode=='blend'?'Anteil neuester Termin':'Teilung';$('timeRow').hidden=mode!='time';stopPlay();drawAll()}));
+for(const id of ['mix','zoom','rot','lines','tIdx'])$(id).addEventListener('input',drawAll);
+function stopPlay(){if(playT){clearInterval(playT);playT=null;$('play').textContent='Abspielen'}}
+$('play').addEventListener('click',()=>{if(playT){stopPlay();return}$('play').textContent='Anhalten';playT=setInterval(()=>{const m=+$('tIdx').max;$('tIdx').value=(+$('tIdx').value+1)%(m+1);drawAll()},900)});
+
+function fit(A,B){
+  let ks=KEYS.filter(K=>K.on).map(K=>K.k);if(ks.length<2)ks=['ls','rs','lh','rh'];
+  const a=ks.map(k=>A[k]),b=ks.map(k=>B[k]),n=ks.length;
+  const ma=[0,1].map(j=>a.reduce((s,p)=>s+p[j],0)/n),mb=[0,1].map(j=>b.reduce((s,p)=>s+p[j],0)/n);
+  let num=0,den=0,aa=0;
+  for(let i=0;i<n;i++){const ax=a[i][0]-ma[0],ay=a[i][1]-ma[1],bx=b[i][0]-mb[0],by=b[i][1]-mb[1];num+=ax*by-ay*bx;den+=ax*bx+ay*by;aa+=ax*ax+ay*ay}
+  let th=0,s;if($('rot').checked){th=Math.atan2(num,den);s=Math.hypot(num,den)/(aa||1)}else s=den/(aa||1);
+  const c=Math.cos(th)*s,sn=Math.sin(th)*s,tx=mb[0]-(c*ma[0]-sn*ma[1]),ty=mb[1]-(sn*ma[0]+c*ma[1]);
+  let err=0;for(let i=0;i<n;i++){const p=[c*a[i][0]-sn*a[i][1]+tx,sn*a[i][0]+c*a[i][1]+ty];err+=(p[0]-b[i][0])**2+(p[1]-b[i][1])**2}
+  return{m:[c,sn,-sn,c,tx,ty],s,th,tx,ty,rms:Math.sqrt(err/n)};
+}
+const mul=(A,B)=>[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]];
+function frameOf(ref){const B=ref.pts,sm=mid(B.ls,B.rs),hm=mid(B.lh,B.rh),T=Math.max(20,Math.hypot(hm[0]-sm[0],hm[1]-sm[1]));return{sm,hm,T,C:mid(sm,hm)}}
+function adjM(e,fr){const a=e.adj||{s:1,dx:0,dy:0,r:0},r=a.r*Math.PI/180,k=a.s,A=k*Math.cos(r),Bv=k*Math.sin(r),C=fr.C;
+  return[A,Bv,-Bv,A,C[0]-(A*C[0]-Bv*C[1])+a.dx*fr.T,C[1]-(Bv*C[0]+A*C[1])+a.dy*fr.T]}
+function matOf(e,ref,fr){const F=e===ref?{m:[1,0,0,1,0,0],s:1,th:0,tx:0,ty:0,rms:0}:fit(e.pts,ref.pts);return{M:mul(adjM(e,fr),F.m),F}}
+const PW=600,PH=900,GAP=12,TOP=64;
+
+async function render(cv,list,ref,how,mix,labels=true){
+  const ims=await Promise.all(list.map(img));
+  const fr=frameOf(ref),h=fr.T*$('zoom').value/100,w=h*PW/PH,x0=(fr.sm[0]+fr.hm[0])/2-w/2,y0=fr.sm[1]-.36*h,K=PH/h;
+  const n=list.length,cols=how=='grid'?Math.min(n,3):1,rows=how=='grid'?Math.ceil(n/3):1;
+  const Wd=cols*PW+(cols-1)*GAP,Hd=rows*(PH+TOP)+(rows-1)*GAP;cv.width=Wd;cv.height=Hd;
+  const x=cv.getContext('2d');x.setTransform(1,0,0,1,0,0);x.fillStyle='#16191c';x.fillRect(0,0,Wd,Hd);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+  const mats=list.map(e=>matOf(e,ref,fr));
+  const draw=(j,px,py,alpha,clipW=PW)=>{const im=ims[j];if(!im)return;x.save();x.beginPath();x.rect(px,py+TOP,clipW,PH);x.clip();x.globalAlpha=alpha;
+    const V=[K,0,0,K,px-K*x0,py+TOP-K*y0];x.setTransform(...mul(V,mats[j].M));x.drawImage(im,0,0);x.restore()};
+  const label=(t,px,py,al='center')=>{if(!labels)return;x.fillStyle='#eef1f3';x.font='700 30px "Inter Tight",Inter,sans-serif';x.textBaseline='middle';x.textAlign=al;x.fillText(t,al=='center'?px+PW/2:al=='left'?px+16:px+PW-16,py+TOP/2)};
+  const lines=(px,py,wd)=>{if(!$('lines').checked)return;x.strokeStyle='rgba(232,37,26,.85)';x.lineWidth=2;const B=ref.pts,ys=[fr.sm[1],fr.hm[1]];if(KEYS[0].on)ys.push(B.nose[1]);if(KEYS[3].on)ys.push(B.navel[1]);for(const y of ys){const yy=py+TOP+K*(y-y0);x.beginPath();x.moveTo(px,yy);x.lineTo(px+wd,yy);x.stroke()}};
+  if(how=='grid'){list.forEach((e,j)=>{const px=(j%3)*(PW+GAP),py=Math.floor(j/3)*(PH+TOP+GAP);draw(j,px,py,1);label(fmtD(e.date),px,py);lines(px,py,PW)})}
+  else if(how=='single'){draw(0,0,0,1);label(fmtD(list[0].date),0,0);lines(0,0,PW)}
+  else if(how=='blend'){draw(1,0,0,1);draw(0,0,0,1-mix);label(fmtD(list[0].date)+' über '+fmtD(list[1].date),0,0);lines(0,0,PW)}
+  else if(how=='wipe'){draw(1,0,0,1);draw(0,0,0,1,PW*mix);x.fillStyle='#fff';x.fillRect(PW*mix-1.5,TOP,3,PH);label(fmtD(list[0].date),0,0,'left');label(fmtD(list[1].date),0,0,'right');lines(0,0,PW)}
+  return{mats,fr};
+}
+let drawSeq=0;
+async function drawAll(){
+  const L=selected();if(!L.length)return;const seq=++drawSeq;
+  const ref=L[L.length-1];let list,how;
+  if(mode=='time'){const i=Math.min(+$('tIdx').value,L.length-1);list=[L[i]];how='single';$('timeT').textContent=`${fmtD(L[i].date)} · ${i+1} von ${L.length} (ausgerichtet auf ${fmtD(ref.date)})`}
+  else if(mode=='side'){list=L;how='grid'}
+  else{list=L.length>1?[L[0],ref]:[ref,ref];how=mode}
+  const r=await render($('out'),list,ref,how,$('mix').value/100);if(seq!==drawSeq)return;
+  // Hinweise
+  const f=(v,d)=>v.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+  const ratio=e=>{const P=e.pts,s=mid(P.ls,P.rs),hh=mid(P.lh,P.rh);return (s[1]-P.nose[1])/Math.hypot(hh[0]-s[0],hh[1]-s[1])};
+  const W=[];
+  for(const e of L){if(e===ref)continue;const {F}=matOf(e,ref,r.fr),why=[];
+    if(e.lens&&ref.lens&&e.lens!==ref.lens)why.push('andere Kamera oder anderes Objektiv');
+    const rr=ratio(e)/ratio(ref);if(Math.abs(rr-1)>0.12)why.push(`Kopf-Rumpf-Verhältnis weicht ${Math.round(Math.abs(rr-1)*100)} % ab (Kamera stand vermutlich anders)`);
+    if(F.rms>0.05*r.fr.T)why.push(`Punkte passen nach der Ausrichtung schlecht (Ø ${f(F.rms/r.fr.T*100,0)} % der Rumpflänge)`);
+    if(why.length)W.push(`<div class="w"><span><b>${esc(fmtD(e.date))}:</b> ${why.join(' · ')}</span><button data-ed="${e.id}">Ausrichten</button></div>`)}
+  $('warn').innerHTML=W.join('')||(L.length>1?'<div class="w">Keine Auffälligkeiten bei der Ausrichtung.</div>':'');
+  const o=list[0];if(o===ref){$('tx').textContent='Referenzbild ('+fmtD(ref.date)+'), automatisch unverändert.'}
+  else{const {F}=matOf(o,ref,r.fr);$('tx').textContent=`${fmtD(o.date)} → ${fmtD(ref.date)}: Skalierung ×${f(F.s,3)} · Drehung ${f(F.th*180/Math.PI,1)}° · Verschiebung ${f(F.tx,0)} / ${f(F.ty,0)} px · Restabweichung ${f(F.rms,0)} px bei Rumpflänge ${f(r.fr.T,0)} px`+(o.adj&&(o.adj.s!=1||o.adj.dx||o.adj.dy||o.adj.r)?' · mit Feinkorrektur':'')+'.'}
+  $('shot').hidden=true;
+  if(!$('edS').hidden)drawPrev();
+}
+$('warn').addEventListener('click',e=>{const id=e.target.dataset.ed;if(id)openEd(id)});
+$('savePng').addEventListener('click',()=>$('out').toBlob(async b=>{
+  const ok=dl?await offer('Koerper-Verlauf.png',b):false;
+  if(!ok){const im=$('shot');im.src=$('out').toDataURL('image/png');im.hidden=false;st('Halte das Bild gedrückt, um es zu sichern.');im.scrollIntoView({block:'nearest'})}
+},'image/png'));
+
+// ---------- Ausrichtungs-Editor
+const ed=$('ed'),ex=ed.getContext('2d');let edE=null,edIm=null,view=null,drag=null;
+$('openEd').addEventListener('click',()=>{const L=selected();openEd((L.length>1?L[0]:L[0]).id)});
+async function openEd(id){
+  const L=selected();edE=ENTRIES.find(e=>e.id==id);if(!edE)return;edE.adj=edE.adj||{s:1,dx:0,dy:0,r:0};
+  $('edSel').innerHTML=L.map(e=>`<option value="${e.id}"${e.id===id?' selected':''}>${esc(fmtD(e.date))}${e===L[L.length-1]?' (Referenz)':''}</option>`).join('');
+  edIm=await img(edE);$('edS').hidden=false;$('delAsk').hidden=true;setSliders();layoutEd();drawPrev();$('edS').scrollIntoView({block:'start'});
+}
+$('edSel').addEventListener('change',e=>openEd(e.target.value));
+function setSliders(){const a=edE.adj;$('aS').value=a.s*100;$('aX').value=a.dx*100;$('aY').value=a.dy*100;$('aR').value=a.r;showAdj()}
+function showAdj(){const a=edE.adj,f=(v,d)=>v.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});$('aSv').textContent=f(a.s*100,1)+' %';$('aXv').textContent=f(a.dx*100,1)+' %';$('aYv').textContent=f(a.dy*100,1)+' %';$('aRv').textContent=f(a.r,1)+'°'}
+for(const id of ['aS','aX','aY','aR']){
+  $(id).addEventListener('input',()=>{edE.adj={s:$('aS').value/100,dx:$('aX').value/100,dy:$('aY').value/100,r:+$('aR').value};showAdj();drawAll()});
+  $(id).addEventListener('change',()=>putEntry(edE).catch(()=>{}));
+}
+$('aReset').addEventListener('click',async()=>{edE.adj={s:1,dx:0,dy:0,r:0};setSliders();drawAll();await putEntry(edE).catch(()=>{})});
+async function drawPrev(){
+  const L=selected();if(!edE||!L.length)return;const ref=L[L.length-1];
+  if(edE===ref){await render($('prev'),[ref],ref,'single',0,false);return}
+  await render($('prev'),[edE,ref],ref,'blend',0.5,false);
+}
+$('edDone').addEventListener('click',()=>{$('edS').hidden=true});
+$('edDel').addEventListener('click',()=>{$('delAsk').hidden=false});
+$('delNo').addEventListener('click',()=>{$('delAsk').hidden=true});
+$('delYes').addEventListener('click',async()=>{await delEntry(edE.id);forget(edE.id);$('edS').hidden=true;st('Bild gelöscht.');await reload()});
+function layoutEd(){if(!edIm)return;const dpr=devicePixelRatio||1,maxW=ed.parentElement.clientWidth||300,maxH=innerHeight*.6,sc=Math.min(maxW/edIm.naturalWidth,maxH/edIm.naturalHeight);
+  const w=Math.round(edIm.naturalWidth*sc),h=Math.round(edIm.naturalHeight*sc);ed.style.width=w+'px';ed.style.height=h+'px';ed.width=w*dpr;ed.height=h*dpr;view={sc,dpr};drawEd()}
+function drawEd(){
+  if(!edIm||!view)return;const {sc,dpr}=view,P=edE.pts;ex.setTransform(dpr,0,0,dpr,0,0);ex.drawImage(edIm,0,0,edIm.naturalWidth*sc,edIm.naturalHeight*sc);
+  const q=k=>[P[k][0]*sc,P[k][1]*sc];ex.lineWidth=2;ex.strokeStyle='rgba(255,255,255,.85)';
+  for(const [a,b] of [['ls','rs'],['lh','rh']]){ex.beginPath();ex.moveTo(...q(a));ex.lineTo(...q(b));ex.stroke()}
+  for(const K of KEYS){const [x,y]=q(K.k);ex.beginPath();ex.arc(x,y,9,0,7);ex.fillStyle=K.c;ex.globalAlpha=K.on?1:.45;ex.fill();ex.lineWidth=3;ex.strokeStyle='#fff';ex.stroke();ex.globalAlpha=1}
+  if(drag){const [x,y]=q(drag.k),R=60,Z=3,cx=x<ed.clientWidth/2?ed.clientWidth-R-10:R+10,cy=R+10;ex.save();ex.beginPath();ex.arc(cx,cy,R,0,7);ex.clip();
+    const s=R/(Z*sc);ex.drawImage(edIm,P[drag.k][0]-s,P[drag.k][1]-s,2*s,2*s,cx-R,cy-R,2*R,2*R);ex.strokeStyle='#e8251a';ex.lineWidth=1.5;ex.beginPath();ex.moveTo(cx-R,cy);ex.lineTo(cx+R,cy);ex.moveTo(cx,cy-R);ex.lineTo(cx,cy+R);ex.stroke();ex.restore();ex.beginPath();ex.arc(cx,cy,R,0,7);ex.lineWidth=3;ex.strokeStyle='#fff';ex.stroke()}
+}
+const evp=e=>{const r=ed.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ed.addEventListener('pointerdown',e=>{if(!edE||!view)return;const [x,y]=evp(e),P=edE.pts;let best=null,bd=34;for(const K of KEYS){const d=Math.hypot(P[K.k][0]*view.sc-x,P[K.k][1]*view.sc-y);if(d<bd){bd=d;best=K.k}}
+  if(!best)return;drag={k:best,ox:P[best][0]*view.sc-x,oy:P[best][1]*view.sc-y};ed.setPointerCapture(e.pointerId);drawEd()});
+ed.addEventListener('pointermove',e=>{if(!drag)return;const [x,y]=evp(e);edE.pts[drag.k]=[Math.max(0,Math.min(edIm.naturalWidth,(x+drag.ox)/view.sc)),Math.max(0,Math.min(edIm.naturalHeight,(y+drag.oy)/view.sc))];drawEd()});
+const endDrag=async()=>{if(!drag)return;drag=null;drawEd();drawAll();await putEntry(edE).catch(()=>{})};
+ed.addEventListener('pointerup',endDrag);ed.addEventListener('pointercancel',endDrag);
+new ResizeObserver(()=>layoutEd()).observe(ed.parentElement);
+
+
+// ================= Posen & Daten =================
+function renderPoseUI(){
+  $('plist').innerHTML=POSES.map((p,i)=>{const n=ENTRIES.filter(e=>e.pose===p).length;return `<div class="prow"><input type="text" value="${esc(p)}" data-i="${i}" aria-label="Name der Pose ${i+1}"><span>${n} Bild${n==1?'':'er'}</span><button data-del="${i}">Löschen</button>
+    <div class="prow" data-ask="${i}" hidden style="flex-basis:100%;background:var(--bg);border-radius:10px;padding:8px 10px"><span style="color:var(--ink)">${n?`Pose „${esc(p)}“ mit ${n} Bild${n==1?'':'ern'} endgültig löschen?`:`Pose „${esc(p)}“ löschen?`}</span><button class="go" data-yes="${i}">Löschen</button><button data-no="${i}">Abbrechen</button></div></div>`}).join('');
+  let bytes=0;for(const e of ENTRIES)bytes+=sizeOf(e);
+  $('storeTx').textContent=`${ENTRIES.length} Bilder gespeichert, zusammen etwa ${(bytes/1e6).toFixed(1)} MB.`+(db?'':' Achtung: Dieser Browser lässt hier keinen dauerhaften Speicher zu'+(storeErr?' ('+storeErr+')':'')+'. Die Bilder gehen beim Schließen verloren, speichere unbedingt eine Sicherung.');
+}
+$('plist').addEventListener('change',async e=>{const i=e.target.dataset.i;if(i==null)return;const nv=e.target.value.trim(),old=POSES[i];if(!nv||POSES.includes(nv)){e.target.value=old;return}
+  POSES[i]=nv;for(const x of ENTRIES.filter(x=>x.pose===old)){x.pose=nv;await putEntry(x)}if(cmpPose===old)cmpPose=nv;await setMeta('poses',POSES);await reload()});
+$('plist').addEventListener('click',async e=>{const d=e.target.dataset;
+  if(d.del!=null){$('plist').querySelectorAll('[data-ask]').forEach(x=>x.hidden=x.dataset.ask!==d.del);return}
+  if(d.no!=null){$('plist').querySelector(`[data-ask="${d.no}"]`).hidden=true;return}
+  if(d.yes!=null){const p=POSES[+d.yes];for(const x of ENTRIES.filter(x=>x.pose===p)){await delEntry(x.id).catch(()=>{});forget(x.id)}
+    POSES.splice(+d.yes,1);PICK.delete(p);cmpSel.delete(p);if(cmpPose===p)cmpPose=null;await setMeta('poses',POSES);await reload();st(`Pose „${p}“ gelöscht.`)}
+});
+$('newPose').addEventListener('keydown',e=>{if(e.key==='Enter')$('addPose').click()});
+$('addPose').addEventListener('click',async()=>{const v=$('newPose').value.trim();if(!v||POSES.includes(v))return;POSES.push(v);$('newPose').value='';await setMeta('poses',POSES);await reload()});
+const b64=blob=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
+$('backup').addEventListener('click',async()=>{
+  st('Erstelle Sicherung …');
+  const data={app:'koerper-verlauf',version:1,poses:POSES,entries:await Promise.all(ENTRIES.map(async e=>({...e,img:await b64(blobOf(e))})))};
+  const ok=await offer(`Koerper-Verlauf-Sicherung-${isoDay(new Date())}.json`,new Blob([JSON.stringify(data)],{type:'application/json'}));
+  st(ok?'Sicherung angeboten.':'Speichern ist hier nicht möglich.',!ok);
+});
+$('restore').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());if(d.app!=='koerper-verlauf')throw 0;
+    for(const p of d.poses||[])if(!POSES.includes(p))POSES.push(p);await setMeta('poses',POSES);
+    let n=0;for(const x of d.entries||[]){let blob=null;try{const m=/^data:([^;]+);base64,(.*)$/.exec(x.img);const bin=atob(m[2]),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);blob=new Blob([u],{type:m[1]})}catch(_){}if(!blob)continue;try{await putEntry({...x,img:{buf:await blob.arrayBuffer(),type:blob.type}})}catch(_){}n++}
+    st(n+' Bilder aus der Sicherung geladen.');await reload();
+  }catch(err){st('Diese Datei ist keine gültige Sicherung.',true)}
+});
+
+
+// ---------- Tastatur schließen (iOS zeigt hier keinen Fertig-Knopf)
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[type=text],input[type=date]'))setTimeout(()=>e.target.blur(),0)});
+document.addEventListener('pointerdown',e=>{const a=document.activeElement;if(a&&a.matches('input[type=text],input[type=date]')&&!e.target.closest('input,button,select,label'))a.blur()});
+new MutationObserver(()=>document.querySelectorAll('input[type=text]:not([enterkeyhint])').forEach(i=>i.setAttribute('enterkeyhint','done'))).observe(document.body,{childList:true,subtree:true});
+document.querySelectorAll('input[type=text]').forEach(i=>i.setAttribute('enterkeyhint','done'));
+
+// ================= Ansichten =================
+function show(v){document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v==v));for(const x of ['add','cmp','data'])$('v-'+x).hidden=x!=v;if(v=='cmp')renderCmp();if(v=='data')renderPoseUI();if(v=='add'&&!$('res').hidden)showRes()}
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
+
+(async()=>{
+  db=await idb();try{navigator.storage?.persist?.()}catch(e){}
+  const p=await getMeta('poses').catch(()=>null);if(Array.isArray(p)&&p.length)POSES=p;
+  await reload();
+  await initPose();
+})();
+}
+
+</script>
+</body>
+</html>

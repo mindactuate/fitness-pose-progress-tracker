@@ -1,0 +1,72 @@
+name: Test & Deploy to GitHub Pages
+
+on:
+  # Deployment bei jedem Push/Merge auf main
+  push:
+    branches: [main]
+  # Pull Requests werden nur getestet, nicht deployed
+  pull_request:
+    branches: [main]
+  # Manuell auslösbar (Actions-Tab → "Run workflow")
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nur ein Deployment gleichzeitig; laufende PR-Tests werden bei neuen Commits abgebrochen
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Smoke-Test (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Chromium für Playwright installieren
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke-Test ausführen
+        run: npm test
+
+  deploy:
+    name: Deploy
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      - name: Seite zusammenstellen
+        run: |
+          mkdir -p _site
+          cp -r app/index.html app/mp _site/
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Auf GitHub Pages veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4
