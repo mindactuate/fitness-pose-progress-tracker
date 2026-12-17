@@ -152,3 +152,25 @@ test('Aufnahme in der App mit Kamera wird gescannt und gibt die Kamera frei', as
   expect(await page.$eval('#cam', (v) => v.srcObject)).toBeNull();
   await expect(page.locator('#res')).toBeVisible();
 });
+
+test('auf dem Handy läuft keine Ansicht seitlich über', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'nur für die Handy-Ansicht');
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.setViewportSize({ width: 360, height: 740 }); // kleinste übliche Handybreite
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Eine Pose mit langem Namen', '#557799');
+  expect(await overflow()).toBe(0);
+  await saveSelection(page);
+  await expect(page.locator('#v-cmp')).toBeVisible();
+  for (const m of ['side', 'wipe', 'blend', 'time']) {
+    await page.locator(`#modes [data-m=${m}]`).click();
+    expect(await overflow(), `Vergleich: ${m}`).toBe(0);
+  }
+  await page.locator('#openEd').click();
+  expect(await overflow(), 'Editor').toBe(0);
+  await page.locator('[data-v=data]').click();
+  expect(await overflow(), 'Posen & Daten').toBe(0);
+  // Die drei Reiter bleiben in einer Zeile
+  const tops = await page.$$eval('nav .seg button', (b) => b.map((x) => x.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+});

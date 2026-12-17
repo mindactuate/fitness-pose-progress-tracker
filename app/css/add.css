@@ -68,7 +68,7 @@
 .prow2.check { border-left: 4px solid var(--amber); padding-left: 10px; }
 .prow2.slim { padding: 8px 0; }
 .prow2.slim h3 { font-size: 16px; }
-.prow2.slim button { min-height: 36px; font-size: 14px; }
+.prow2.slim h3 button { margin-left: auto; font-size: 14px; }
 .prow2 .scroll { margin-top: 8px; }
 .refimg { width: 34px; height: 60px; object-fit: cover; border-radius: 5px; background: #000; }
 .badge {
@@ -104,4 +104,10 @@
 #fineName { flex: 1 1 220px; }
 #fine .rng { margin-top: 8px; }
 .stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.stepper button { padding: 0 4px; white-space: nowrap; }
 #fineT { font: 600 15px Inter; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 600px) {
+  .savebar { margin: 0 -14px -14px; padding: 10px 14px; }
+  .drop { min-height: 96px; }
+}

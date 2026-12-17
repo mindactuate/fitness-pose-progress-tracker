@@ -22,3 +22,16 @@ canvas.view { display: block; width: 100%; height: auto; border-radius: 10px; ba
 #prev { max-height: 48vh; width: auto; max-width: 100%; margin: 0 auto; }
 .edgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
 .edwrap { display: grid; place-items: center; }
+
+/* Pose-Reiter in einer Zeile, waagerecht scrollbar */
+#poseTabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+#poseTabs button { flex: none; white-space: nowrap; }
+
+@media (max-width: 600px) {
+  /* Modi als 2×2-Raster */
+  #modes { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  #modes button { padding: 0 6px; }
+  /* Ausrichtungs-Punkte kompakt in zwei Spalten */
+  #use { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  #use .hint { grid-column: 1 / -1; margin: 0; }
+}

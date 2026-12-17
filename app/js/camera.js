@@ -58,7 +58,8 @@ function layoutStage() {
   if (!w || !h) return;
   const stage = $('stage');
   stage.style.aspectRatio = `${w}/${h}`;
-  stage.style.width = `min(100%, calc(58vh * ${w / h}))`;
+  // So hoch wie möglich, aber Navigation und Aufnahme-Knopf müssen daneben auf den Bildschirm passen
+  stage.style.width = `min(100%, calc(min(58vh, 100svh - 230px) * ${w / h}))`;
 }
 
 // ---------- Kamera

@@ -17,7 +17,7 @@ function renderData() {
         : `Pose „${esc(p)}“ löschen?`;
       return `<div class="prow"><input type="text" value="${esc(p)}" data-i="${i}" enterkeyhint="done" aria-label="Name der Pose ${i + 1}">` +
         `<span>${plural(n, 'Bild', 'Bilder')}</span><button data-del="${i}">Löschen</button>` +
-        `<div class="prow ask" data-ask="${i}" hidden><span>${question}</span>` +
+        `<div class="ask" data-ask="${i}" hidden><span>${question}</span>` +
         `<button class="go" data-yes="${i}">Löschen</button><button data-no="${i}">Abbrechen</button></div></div>`;
     })
     .join('');

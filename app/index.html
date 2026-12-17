@@ -45,7 +45,6 @@
 
   <section class="card" id="camS" hidden>
     <h2>Aufnehmen</h2>
-    <p class="hint">Handy fest aufstellen, so weit zurückgehen, dass du von Kopf bis Fuß im Bild bist, und dich mit der Vorlage (dein letztes Bild) decken. Dann jede Pose etwa 3 Sekunden halten.</p>
     <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camRec" hidden></div><div id="camFit" hidden></div></div>
     <div class="row"><button class="go" id="camRecBtn">Aufnahme starten</button><button id="camClose">Schließen</button></div>
     <div class="row">
@@ -56,6 +55,7 @@
       <label>Vorlage <select id="ghostSel"></select></label>
       <label class="rng" id="ghostL"><span>Deckkraft der Vorlage</span><input type="range" id="ghostA" min="10" max="80" value="35"></label>
     </div>
+    <p class="hint">Handy fest aufstellen, so weit zurückgehen, dass du von Kopf bis Fuß im Bild bist, und dich mit der Vorlage (dein letztes Bild) decken. Dann jede Pose etwa 3 Sekunden halten.</p>
   </section>
 
   <section class="card" id="res" hidden>
@@ -92,6 +92,7 @@
       <p class="hint">Tippe Termine an, um sie in den Vergleich aufzunehmen. Der neueste ausgewählte Termin ist die Referenz.</p>
       <div class="scroll" id="strip"></div>
       <div class="row"><div class="seg" id="modes"><button data-m="side" class="on">Nebeneinander</button><button data-m="wipe">Wischen</button><button data-m="blend">Überblenden</button><button data-m="time">Verlauf</button></div></div>
+      <canvas id="out" class="view"></canvas>
       <div class="row" id="timeRow" hidden>
         <label class="rng"><span id="timeT">Termin</span><input type="range" id="tIdx" min="0" max="0" value="0"></label>
         <button id="play">Abspielen</button>
@@ -100,15 +101,14 @@
         <label class="rng" id="mixL" hidden><span id="mixT">Teilung</span><input type="range" id="mix" min="0" max="100" value="50"></label>
         <label class="rng"><span>Ausschnitt</span><input type="range" id="zoom" min="180" max="420" value="270"></label>
       </div>
+      <div class="row"><button class="go" id="savePng">Als PNG speichern</button><button id="openEd">Ausrichtung bearbeiten</button></div>
+      <p id="tx"></p>
+      <div id="warn"></div>
       <div class="row" id="use"></div>
       <div class="row">
         <label class="chk"><input type="checkbox" id="rot"> Drehung ausgleichen</label>
         <label class="chk"><input type="checkbox" id="lines" checked> Hilfslinien</label>
       </div>
-      <canvas id="out" class="view"></canvas>
-      <p id="tx"></p>
-      <div id="warn"></div>
-      <div class="row"><button class="go" id="savePng">Als PNG speichern</button><button id="openEd">Ausrichtung bearbeiten</button></div>
       <img id="shot" alt="Vergleichsbild zum Sichern" hidden>
     </div>
   </section>

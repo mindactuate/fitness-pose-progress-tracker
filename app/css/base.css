@@ -133,3 +133,20 @@ footer.wrap { padding: 20px 16px 40px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Handy */
+button { touch-action: manipulation; }
+
+@media (max-width: 600px) {
+  .wrap { padding: 0 12px; }
+  header { padding: 14px 0 0; }
+  header h1 { font-size: 28px; }
+  header p { font-size: 14px; line-height: 1.45; }
+  nav { padding: 8px 0 6px; }
+  /* Drei Reiter in einer Zeile, gleich breit */
+  nav .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  nav .seg button { padding: 0 4px; font-size: 14px; white-space: nowrap; }
+  #st { font-size: 14px; margin-top: 6px; }
+  .card { padding: 14px; margin-top: 12px; scroll-margin-top: 100px; }
+  .card h2 { margin-bottom: 6px; }
+}
