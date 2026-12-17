@@ -2,7 +2,7 @@
 // mit Vorschaubild, Körperpunkten und Pose-Fingerabdruck.
 
 import { drawScaled, canvasToJpeg, makeCanvas } from './util.js';
-import { detect, descriptor, alignPoints, guessPoints, sharpness } from './detect.js';
+import { detect, descriptor, alignPoints, pointVisibility, faceVisible, guessPoints, sharpness } from './detect.js';
 import { video, seek, frameTime } from './video.js';
 import { THUMB_W } from './store.js';
 
@@ -25,7 +25,13 @@ export async function candidateFrom(src, t = null) {
   const blob = await canvasToJpeg(full);
   const thumb = drawScaled(full, THUMB_W).toDataURL('image/jpeg', 0.8);
   full.width = full.height = 1; // Speicher sofort freigeben (iOS)
-  return { t, blob, thumb, W, H, lm, d: lm ? descriptor(lm) : null, pts: lm ? alignPoints(lm, W, H) : guessPoints(W, H) };
+  return {
+    t, blob, thumb, W, H, lm,
+    d: lm ? descriptor(lm) : null,
+    pts: lm ? alignPoints(lm, W, H) : guessPoints(W, H),
+    pv: lm ? pointVisibility(lm) : null,
+    view: lm ? (faceVisible(lm) ? 'front' : 'back') : null,
+  };
 }
 
 /**

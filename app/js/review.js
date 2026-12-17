@@ -168,6 +168,8 @@ async function saveSelection() {
         W: c.W,
         H: c.H,
         pts: c.pts,
+        pv: c.pv,
+        view: c.view,
         desc: c.d,
         src: session.source?.file?.name || '',
         t: c.t,

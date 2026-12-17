@@ -23,8 +23,10 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
 3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
 4. **Vergleichen.** Es gibt vier Ansichten: Nebeneinander, Wischen, Überblenden und Verlauf (Daumenkino über alle Termine).
-   - Die Bilder werden über die Körperpunkte aufeinander ausgerichtet.
-   - Unter „Ausrichtung bearbeiten“ korrigierst du Größe, Lage und Drehung von Hand.
+   - Die Bilder werden über die Körperpunkte aufeinander ausgerichtet. Anker sind die Schultern. Hüfte, Kopf und Bauchnabel zählen nur, wenn sie dazu passen: Von hinten oder wenn Arme und Hände davor sind, liegen die erkannten Punkte oft daneben (etwa die Hüfte auf den Fäusten). Solche Punkte lässt die App weg und sagt es dir.
+   - Unter „Ausrichtung bearbeiten“ ziehst du Punkte an die richtige Stelle; blasse Punkte zählen gerade nicht. Schultern am besten auf die knöcherne Schulterecke setzen, nicht auf den Muskel. Bei Rückenposen heißt der rote Punkt „Nacken“ und der gelbe „unterer Rücken“.
+   - Größe, Lage und Drehung kannst du zusätzlich von Hand korrigieren.
+   - Stand die Kamera anders (näher, weiter weg, andere Höhe), weist die App darauf hin. Das kann keine Ausrichtung ausgleichen; die Vorlage bei „Jetzt aufnehmen“ hilft, gleich zu bleiben.
    - „Als PNG speichern“ teilt oder lädt das Vergleichsbild herunter.
 
 Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer erkennt sie die Pose im nächsten Video. Beim ersten Mal helfen nur grobe Regeln (schmale Schultern = Seite, kein Gesicht = Rücken, gebeugte Arme = angespannt), danach vergleicht sie mit deinen eigenen Bildern (den letzten 12 pro Pose). Am meisten helfen Bilder aus verschiedenen Sessions, also mit etwas anderem Licht, anderer Kleidung oder leicht anderem Abstand.
@@ -108,7 +110,10 @@ Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander
 
    Ohne gespeicherte Bilder greifen Regeln, und die Vorschläge sind immer „Bitte prüfen“.
 5. **Bestes Bild.** Um den gewählten Zeitpunkt werden ±2 Videobilder in voller Auflösung gelesen, mit der echten Bildrate des Videos (aus der MP4-Datei oder beim Abspielen gemessen). Das schärfste (Laplace-Varianz) wird als JPEG mit 1440 px Breite gespeichert, dazu ein Vorschaubild mit 240 px.
-6. **Ausrichtung.** Jedes Bild wird nach der Methode der kleinsten Quadrate über die gewählten Punkte auf die Referenz abgebildet (Skalierung, Verschiebung, optional Drehung), dazu kommt die Feinkorrektur. Der Körper wird dabei nicht verzerrt. Passen die Punkte danach schlecht (mittlere Abweichung über 5 % der Rumpflänge), erscheint eine Warnung.
+6. **Ausrichtung.** Jedes Bild wird nach der Methode der kleinsten Quadrate auf die Referenz abgebildet (Skalierung, Verschiebung, optional Drehung), dazu kommt die Feinkorrektur. Der Körper wird dabei nicht verzerrt.
+   - Zuerst nur über die Schultern. Dann prüft die App für Hüfte, Kopf und Bauchnabel, wie weit sie von der Stelle entfernt liegen, an der die Schultern sie erwarten lassen. Über 0,18 Schulterbreiten (bei selbst gesetzten Punkten 0,35) oder bei einer Sichtbarkeit unter 0,5 laut MediaPipe bleibt der Punkt weg. Die Grenze stammt aus echten Vergleichen: Hüfte auf den Fäusten 0,27, Hüfte von hinten 0,21, brauchbare Hüfte 0,12.
+   - Rückenansicht (kein Gesicht erkannt oder „Rücken“ im Posennamen): Der rote Punkt sitzt am Nacken statt an der geratenen Nase.
+   - Hinweise: Person über 12 % größer oder kleiner im Bild (Kamera näher oder weiter weg), Kopf über 15 % anders über den Schultern (Kamerahöhe oder Kopfhaltung), mittlere Restabweichung über 8 % der Schulterbreite.
 
 Die Schwellen stehen kommentiert oben in `js/scan.js`.
 
@@ -127,6 +132,9 @@ IndexedDB-Datenbank `koerper-verlauf` (Name aus der Zeit, als die App „Körper
   thumb: { buf, type },  // JPEG, 240 px breit (fehlt bei alten Einträgen und wird nachträglich erzeugt)
   W, H,                  // Bildgröße
   pts,                   // Ausrichtungspunkte in Pixeln: nose, ls, rs, lh, rh, navel → [x, y]
+  pv,                    // Sichtbarkeit dieser Punkte laut MediaPipe, 0–1 (fehlt bei alten Einträgen)
+  moved,                 // im Editor selbst gesetzte Punkte, z. B. { lh: true }
+  view,                  // 'front' oder 'back' (fehlt bei alten Einträgen)
   desc,                  // Pose-Fingerabdruck (23 Zahlen), fehlt ohne erkannte Person
   src, t,                // Quelldatei und Zeitpunkt im Video
   lens,                  // Kamera-Infos aus den Video-Metadaten, falls vorhanden
