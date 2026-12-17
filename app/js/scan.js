@@ -193,8 +193,20 @@ async function sampleVideo(duration) {
     const m = [samples[i - 1], samples[i + 1]].filter((x) => x?.d && s.d).map((x) => distance(x.d, s.d));
     s.motion = m.length ? Math.min(...m) : 1;
   }
+  // Geglätteter Fingerabdruck: Mittel mit ruhigen Nachbarn. Die Erkennung schwankt von Bild zu
+  // Bild leicht; so hängt die Bewertung weniger davon ab, welche Bilder genau getroffen wurden.
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (!s.d) continue;
+    const near = [samples[i - 1], s, samples[i + 1]].filter((x) => x?.d && distance(x.d, s.d) < STILL);
+    s.ds = meanDescriptor(near);
+  }
   return samples;
 }
+
+/** Gleichstand bei Abständen: Unterschiede unter dieser Schwelle zählen nicht */
+const TIE = 0.03;
+const bucket = (x) => Math.round(x / TIE);
 
 const meanDescriptor = (list) => list[0].d.map((_, k) => list.reduce((x, s) => x + s.d[k], 0) / list.length);
 
@@ -222,7 +234,8 @@ function findHeldPoses(samples) {
     } else held.push({ samples: run, mean: meanDescriptor(run) });
   }
   // Bestes Bild je Abschnitt: aus dem Kern (ohne Ein- und Ausschwingen) die typischere
-  // Hälfte, davon das schärfste
+  // Hälfte, davon ein scharfes. Unter fast gleich scharfen das mittlere, damit die Wahl nicht
+  // an Zufällen hängt (das schärfste Nachbarbild sucht captureFrame danach ohnehin noch)
   for (const h of held) {
     const a = h.samples;
     const cut = Math.max(1, Math.floor(a.length * 0.2));
@@ -231,35 +244,52 @@ function findHeldPoses(samples) {
       .slice()
       .sort((x, y) => distance(x.d, h.mean) - distance(y.d, h.mean))
       .slice(0, Math.max(1, Math.ceil(core.length / 2)));
-    h.best = typical.sort((x, y) => y.sharp - x.sharp)[0];
+    const sharpest = Math.max(...typical.map((x) => x.sharp));
+    const center = (a[0].t + a.at(-1).t) / 2;
+    h.best = typical
+      .filter((x) => x.sharp >= sharpest * 0.9)
+      .sort((x, y) => Math.abs(x.t - center) - Math.abs(y.t - center))[0];
   }
   return held;
 }
 
-/** 3. Bis zu drei Vorschläge je Pose: [{pose, list: [{s, pd, score, rule}]}] */
+/**
+ * 3. Bis zu drei Vorschläge je Pose: [{pose, list: [{s, pd, rule}]}]
+ * Zuerst gehaltene Abschnitte, bewertet über ihren mittleren Fingerabdruck (stabil, weil über
+ * viele Bilder gemittelt). Fehlen Abschnitte, kommen einzelne ruhige Bilder dazu.
+ * Bei Gleichstand gewinnt der längere, dann der frühere Abschnitt.
+ */
 function suggestionsPerPose(samples, held) {
-  const withPose = samples.filter((s) => s.d);
+  const withPose = samples.filter((s) => s.ds);
+  const farApart = (list, t) => list.every((y) => Math.abs(y.s.t - t) > 1.2);
   return state.poses.map((pose) => {
     const ex = examplesOf(pose);
-    let list = [];
+    const list = [];
     if (ex.length) {
+      const sections = held
+        .map((h) => ({ s: h.best, pd: distanceToExamples(h.mean, ex), n: h.samples.length }))
+        .filter((x) => x.pd < MATCH)
+        .sort((a, b) => bucket(a.pd) - bucket(b.pd) || b.n - a.n || a.s.t - b.s.t);
+      for (const x of sections) if (list.length < MAX_SUGGESTIONS && farApart(list, x.s.t)) list.push(x);
+
       // Ähnlichkeit zu den Beispielen, ruhige Bilder bevorzugt; Vorschläge mindestens 1,2 s auseinander
       const scored = [];
       for (const s of withPose) {
-        const pd = distanceToExamples(s.d, ex);
+        const pd = distanceToExamples(s.ds, ex);
         if (pd < MATCH) scored.push({ s, pd, score: pd + 0.6 * s.motion });
       }
-      scored.sort((a, b) => a.score - b.score);
-      for (const x of scored) {
-        if (list.length >= MAX_SUGGESTIONS) break;
-        if (list.every((y) => Math.abs(y.s.t - x.s.t) > 1.2)) list.push(x);
-      }
+      scored.sort((a, b) => bucket(a.score) - bucket(b.score) || a.s.t - b.s.t);
+      for (const x of scored) if (list.length < MAX_SUGGESTIONS && farApart(list, x.s.t)) list.push(x);
+      list.sort((a, b) => bucket(a.pd) - bucket(b.pd) || (b.n || 0) - (a.n || 0) || a.s.t - b.s.t);
     } else {
-      list = held
-        .filter((h) => h.best.lm && ruleGuess(h.best.lm) === pose)
-        .sort((a, b) => b.samples.length - a.samples.length)
-        .slice(0, MAX_SUGGESTIONS)
-        .map((h) => ({ s: h.best, pd: 0.3, score: 0.3, rule: true }));
+      // Ohne Beispiele: grobe Regeln; Abschnitte ähnlicher Länge gelten als gleich lang
+      list.push(
+        ...held
+          .filter((h) => h.best.lm && ruleGuess(h.best.lm) === pose)
+          .sort((a, b) => Math.round(b.samples.length / 3) - Math.round(a.samples.length / 3) || a.best.t - b.best.t)
+          .slice(0, MAX_SUGGESTIONS)
+          .map((h) => ({ s: h.best, pd: 0.3, rule: true })),
+      );
     }
     return { pose, list };
   });
@@ -270,7 +300,7 @@ function unmatchedHeldPoses(held, plan) {
   const withExamples = state.poses.filter((p) => examplesOf(p).length);
   const used = plan.flatMap((x) => x.list.map((y) => y.s.t));
   return held.filter((h) => {
-    const nearest = withExamples.length ? Math.min(...withExamples.map((p) => distanceToExamples(h.best.d, examplesOf(p)))) : 1;
+    const nearest = withExamples.length ? Math.min(...withExamples.map((p) => distanceToExamples(h.mean, examplesOf(p)))) : 1;
     return nearest > EXTRA_DIST && used.every((t) => Math.abs(t - h.best.t) > 1.0);
   });
 }

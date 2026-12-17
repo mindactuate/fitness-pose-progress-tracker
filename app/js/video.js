@@ -169,8 +169,13 @@ export async function playThrough(start, step, onFrame) {
   let cost = 0;
   const done = await new Promise((resolve) => {
     let watchdog = 0;
+    let handle = 0;
+    let active = true;
     const finish = (ok) => {
+      if (!active) return;
+      active = false;
       clearTimeout(watchdog);
+      video.cancelVideoFrameCallback?.(handle); // kein verwaister Rückruf beim nächsten Abspielen
       video.onended = null;
       video.pause();
       resolve(ok);
@@ -180,6 +185,7 @@ export async function playThrough(start, step, onFrame) {
       watchdog = setTimeout(() => finish(false), 4000); // hängt die Wiedergabe, abbrechen
     };
     const onVideoFrame = (_, meta) => {
+      if (!active) return;
       arm();
       const t = meta.mediaTime;
       if (last != null && t > last) gaps.push(t - last);
@@ -196,11 +202,11 @@ export async function playThrough(start, step, onFrame) {
         video.playbackRate = Math.max(0.5, Math.min(4, (0.9 * step) / Math.max(0.001, cost / 1000)));
       }
       if (next >= duration || video.ended) return finish(true);
-      video.requestVideoFrameCallback(onVideoFrame);
+      handle = video.requestVideoFrameCallback(onVideoFrame);
     };
     video.onended = () => finish(true);
     video.playbackRate = 2;
-    video.requestVideoFrameCallback(onVideoFrame);
+    handle = video.requestVideoFrameCallback(onVideoFrame);
     arm();
     video.play().catch(() => finish(false));
   });
