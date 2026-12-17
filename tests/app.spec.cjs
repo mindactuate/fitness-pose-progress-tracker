@@ -439,6 +439,10 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
     await store.reload();
   }, REAL_PAIRS.ruecken);
 
+  // „Ausrichten nach“ gibt es nur im Editor
+  await expect(page.locator('#use')).toBeHidden();
+  await page.locator('#openEd').click();
+  await expect(page.locator('#use')).toBeVisible();
   await page.locator('#use [data-k=lh]').check();
   await expect(page.locator('#warn')).toContainText('Hüfte passt nicht zu den Schultern, nicht benutzt');
   await expect(page.locator('#tx')).toContainText('ausgerichtet über Schultern.');
@@ -446,8 +450,6 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
   await expect(page.locator('#use')).toContainText('Merkpunkte');
   await expect(page.locator('#use')).not.toContainText('Brustwarzen');
   await expect(page.locator('#warn')).toContainText('genauer wird es mit zwei Merkpunkten');
-
-  await page.locator('#openEd').click();
   await expect(page.locator('#edWhy')).toBeVisible();
   await expect(page.locator('#edWhy')).toContainText('Hüfte passt nicht zu den Schultern');
   await expect(page.locator('#edHint')).toContainText('Grün: Hüfte');
@@ -484,14 +486,16 @@ test('Punkte im Editor verschieben ändert den Bildausschnitt nicht', async ({ p
       const ref = store.state.entries.filter((e) => e.pose === 'Vorne 2').sort((a, b) => a.date.localeCompare(b.date)).at(-1);
       return { T: align.frameOf(ref).T, lh: ref.pts.lh, ls: ref.pts.ls, W: ref.W, moved: ref.moved || null };
     });
-  await page.locator('#use [data-k=lh]').check(); // Hüftpunkte im Editor zeigen
-  const before = await frame();
-
-  // Referenz im Editor öffnen und die linke Hüfte auf Brusthöhe ziehen (wie „Hüfte auf die Brustwarzen“)
+  // Referenz im Editor öffnen, Hüftpunkte zeigen und die linke Hüfte auf Brusthöhe ziehen (wie „Hüfte auf die Brustwarzen“)
   await page.locator('#openEd').click();
+  await page.locator('#use [data-k=lh]').check();
+  const before = await frame();
   await page.locator('#edSel').selectOption({ index: 1 });
   await expect.poll(() => canvasHasContent(page, '#ed')).toBe(true);
-  const box = await page.locator('#ed').boundingBox();
+  // Hüfte in die Mitte des Fensters scrollen (der Editor kann höher sein als das Fenster)
+  let box = await page.locator('#ed').boundingBox();
+  await page.evaluate((y) => window.scrollBy(0, y - innerHeight / 2), box.y + before.lh[1] * (box.width / before.W));
+  box = await page.locator('#ed').boundingBox();
   const sc = box.width / before.W;
   const from = [box.x + before.lh[0] * sc, box.y + before.lh[1] * sc];
   const toY = box.y + (before.ls[1] + (before.lh[1] - before.ls[1]) * 0.3) * sc;
@@ -529,6 +533,7 @@ test('rote Hilfslinien nur an den Punkten, nach denen ausgerichtet wird', async 
   await saveSelection(page);
   // Testbild ohne Person: Schultern und geschätzter Bauchnabel
   await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls navel');
+  await page.locator('#openEd').click();
   await page.locator('#use [data-k=navel]').uncheck();
   await expect(page.locator('#out')).toHaveAttribute('data-lines', 'ls');
   await page.locator('#use [data-k=navel]').check();

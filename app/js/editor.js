@@ -150,7 +150,7 @@ function updateDropped() {
   const shown = [...new Set(visibleKeys().map(groupOf))].map((k) => help[k]);
   $('edMarks').hidden = !isBackView(ref) || !!entry.pts.m1;
   $('edHint').textContent =
-    'Punkte ziehen, beim Ziehen zeigt eine Lupe die Stelle vergrößert. ' + shown.join('. ') + '. Weitere Punkte wählst du oben bei „Ausrichten nach“.';
+    'Punkte ziehen, beim Ziehen zeigt eine Lupe die Stelle vergrößert. ' + shown.join('. ') + '. Welche Punkte zählen, wählst du oben bei „Ausrichten nach“.';
   const why = $('edWhy');
   why.hidden = !list.size;
   why.textContent = list.size
