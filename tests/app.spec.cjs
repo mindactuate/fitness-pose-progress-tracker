@@ -310,18 +310,31 @@ const REAL_PAIRS = {
 test('Ausrichtung: Hüfte zählt nur, wenn sie zu den Schultern passt', async ({ page }) => {
   await openApp(page);
   const r = await page.evaluate(async (pairs) => {
-    const { choosePoints } = await import(new URL('js/align.js', location.href).href);
+    const { choosePoints, KEYS } = await import(new URL('js/align.js', location.href).href);
+    // Für die Hüft-Fälle: Schultern und Hüfte gewählt (Standard ist Schultern und Kniemitte)
+    for (const K of KEYS) K.on = ['ls', 'rs', 'lh', 'rh'].includes(K.k);
     const run = (a, b, extraA = {}, extraB = {}) => {
       const { keys, dropped } = choosePoints({ pts: a, ...extraA }, { pts: b, ...extraB }, false);
       return { keys, dropped: dropped.map((d) => `${d.k}:${d.why}`) };
     };
     const [ha, hb] = pairs.haendeVorDemBauch;
-    return {
+    const out = {
       ruecken: run(...pairs.ruecken),
       mostMuscular: run(...pairs.mostMuscular),
       haende: run(ha, hb),
       verdeckt: run(ha, hb, { pv: { lh: 0.3, rh: 0.9 } }),
       selbstGesetzt: run(ha, hb, { pv: { lh: 0.3, rh: 0.9 }, moved: { lh: true } }),
+    };
+    // Kniemitte (Standard): passt sie, zählt sie; weit entfernte Punkte haben mehr Spielraum
+    for (const K of KEYS) K.on = ['ls', 'rs', 'kn'].includes(K.k);
+    const knB = [477, 1700], knA = [419.6, 1945.2]; // knA liegt genau dort, wo die Schultern es erwarten lassen
+    const withKnee = (dy) => run({ ...ha, kn: [knA[0], knA[1] + dy] }, { ...hb, kn: knB });
+    return {
+      ...out,
+      knieGenau: withKnee(0),
+      knieEtwasDaneben: withKnee(60), // 0,25 Schulterbreiten: bei den Knien noch in Ordnung
+      knieWeitDaneben: withKnee(120), // 0,5 Schulterbreiten: zu viel
+      knieFehlt: run(ha, { ...hb, kn: knB }),
     };
   }, REAL_PAIRS);
   expect(r.ruecken).toEqual({ keys: ['ls', 'rs'], dropped: ['lh:passt nicht'] });
@@ -329,6 +342,10 @@ test('Ausrichtung: Hüfte zählt nur, wenn sie zu den Schultern passt', async ({
   expect(r.haende).toEqual({ keys: ['ls', 'rs', 'lh', 'rh'], dropped: [] });
   expect(r.verdeckt.dropped).toEqual(['lh:verdeckt']);
   expect(r.selbstGesetzt.keys).toContain('lh');
+  expect(r.knieGenau).toEqual({ keys: ['ls', 'rs', 'kn'], dropped: [] });
+  expect(r.knieEtwasDaneben.keys).toContain('kn');
+  expect(r.knieWeitDaneben.dropped).toEqual(['kn:passt nicht']);
+  expect(r.knieFehlt).toEqual({ keys: ['ls', 'rs'], dropped: [] });
 });
 
 test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt Nacken statt Kopf', async ({ page }) => {
@@ -355,6 +372,7 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
     await store.reload();
   }, REAL_PAIRS.ruecken);
 
+  await page.locator('#use [data-k=lh]').check();
   await expect(page.locator('#warn')).toContainText('Hüfte passt nicht zu den Schultern, nicht benutzt');
   await expect(page.locator('#tx')).toContainText('ausgerichtet über Schultern.');
   await expect(page.locator('#use')).toContainText('Nacken');
@@ -363,9 +381,15 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
   await page.locator('#openEd').click();
   await expect(page.locator('#edWhy')).toBeVisible();
   await expect(page.locator('#edWhy')).toContainText('Hüfte passt nicht zu den Schultern');
-  await expect(page.locator('#edHint')).toContainText('Rot: Nacken');
+  await expect(page.locator('#edHint')).toContainText('Grün: Hüfte');
+  await expect(page.locator('#edHint')).not.toContainText('Rot:'); // nicht gewählte Punkte erscheinen nicht
+  await page.locator('#use [data-k=nose]').check();
+  await expect(page.locator('#edHint')).toContainText('Rot: Nacken, auf den vorstehenden Halswirbel');
 
-  // Hüfte nicht mehr gewählt: kein Hinweis mehr
+  // Der Nackenpunkt liegt in diesem Paar (alte Erkennung, Nase geraten) ebenfalls daneben
+  await expect(page.locator('#edWhy')).toContainText('Nacken passt nicht zu den Schultern');
+  // Hüfte und Nacken nicht mehr gewählt: kein Hinweis mehr
+  await page.locator('#use [data-k=nose]').uncheck();
   await page.locator('#use [data-k=lh]').uncheck();
   await expect(page.locator('#warn')).not.toContainText('Hüfte');
   await expect(page.locator('#edWhy')).toBeHidden();
@@ -391,6 +415,7 @@ test('Punkte im Editor verschieben ändert den Bildausschnitt nicht', async ({ p
       const ref = store.state.entries.filter((e) => e.pose === 'Vorne 2').sort((a, b) => a.date.localeCompare(b.date)).at(-1);
       return { T: align.frameOf(ref).T, lh: ref.pts.lh, ls: ref.pts.ls, W: ref.W, moved: ref.moved || null };
     });
+  await page.locator('#use [data-k=lh]').check(); // Hüftpunkte im Editor zeigen
   const before = await frame();
 
   // Referenz im Editor öffnen und die linke Hüfte auf Brusthöhe ziehen (wie „Hüfte auf die Brustwarzen“)
@@ -411,4 +436,29 @@ test('Punkte im Editor verschieben ändert den Bildausschnitt nicht', async ({ p
   const after = await frame();
   expect(after.lh[1]).toBeLessThan(before.lh[1] - 10);
   expect(after.T).toBeCloseTo(before.T, 5);
+});
+
+test('ältere Bilder bekommen beim Start einmalig die neuen Punkte (Kniemitte)', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Alt', '#557799');
+  await saveSelection(page);
+  // Eintrag auf den alten Stand zurücksetzen: ohne Kniemitte und ohne Versionsnummer
+  await page.evaluate(async () => {
+    const store = await import(new URL('js/store.js', location.href).href);
+    const e = store.state.entries.find((x) => x.pose === 'Alt');
+    delete e.pts.kn;
+    delete e.ptsV;
+    delete e.pv;
+    await store.putEntry(e);
+  });
+  await page.reload();
+  await expect(page.locator('#st')).toHaveText('Bereit.');
+  const e = await page.evaluate(async () => {
+    const store = await import(new URL('js/store.js', location.href).href);
+    return store.state.entries.find((x) => x.pose === 'Alt');
+  });
+  expect(e.ptsV).toBe(2);
+  expect(e.pts.kn).toHaveLength(2);
+  // Testbild ohne Person: Kniemitte nur grob gesetzt, zählt erst nach dem Verschieben
+  expect(e.pv.kn).toBe(0);
 });

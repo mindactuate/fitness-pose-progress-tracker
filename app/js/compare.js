@@ -1,7 +1,7 @@
 // Ansicht „Vergleichen“: Termine einer Pose auswählen und ausgerichtet anzeigen
 // (nebeneinander, Wischen, Überblenden, Verlauf), Hinweise zur Ausrichtung, PNG sichern.
 
-import { $, status, esc, fmtDate, fmtSeconds, fmtNum, mid, shareOrDownload } from './util.js';
+import { $, status, esc, fmtDate, fmtSeconds, fmtNum, shareOrDownload } from './util.js';
 import { state, entriesOf, thumbUrl } from './store.js';
 import { KEYS, render, matrixOf, hasAdjustment, isBackView, pointNames, groupOf } from './align.js';
 import { on, emit } from './events.js';
@@ -123,8 +123,6 @@ export function droppedText(dropped, back) {
 /** Hinweise, wenn ein Termin vermutlich anders aufgenommen wurde. */
 function showWarnings(L, ref, fr, rotate) {
   const back = isBackView(ref);
-  // Abstand Nase–Schulterlinie in Schulterbreiten: ändert sich mit der Kamerahöhe
-  const headRatio = (e) => (mid(e.pts.ls, e.pts.rs)[1] - e.pts.nose[1]) / shoulderWidth(e);
   const warnings = [];
   for (const e of L) {
     if (e === ref) continue;
@@ -134,10 +132,6 @@ function showWarnings(L, ref, fr, rotate) {
     const size = sizeInFrame(e) / sizeInFrame(ref);
     if (size > 1.12) why.push(`du bist ${Math.round((size - 1) * 100)} % größer im Bild, die Kamera stand näher`);
     else if (size && size < 1 / 1.12) why.push(`du bist ${Math.round((1 - size) * 100)} % kleiner im Bild, die Kamera stand weiter weg`);
-    if (!back && !dropped.some((d) => d.k === 'nose')) {
-      const rr = headRatio(e) / headRatio(ref);
-      if (Math.abs(rr - 1) > 0.15) why.push(`Kopf sitzt ${Math.round(Math.abs(rr - 1) * 100)} % anders über den Schultern (Kamerahöhe oder Kopfhaltung anders)`);
-    }
     if (dropped.length) why.push(droppedText(dropped, back));
     if (keys.length > 2 && F.rms > 0.08 * shoulderWidth(ref))
       why.push(`Punkte passen nach der Ausrichtung schlecht (Ø ${fmtNum((F.rms / shoulderWidth(ref)) * 100, 0)} % der Schulterbreite)`);
@@ -200,7 +194,7 @@ function savePng() {
 
 // ---------- Ereignisse
 
-/** Auswahl „Ausrichten nach“ (Namen je nach Ansicht: von hinten Nacken statt Kopf). */
+/** Auswahl „Ausrichten nach“ (Namen je nach Ansicht: von hinten Nacken statt Halsgrube). */
 let shownChoice = null;
 function renderPointChoice(back) {
   if (shownChoice === back) return;
@@ -208,13 +202,13 @@ function renderPointChoice(back) {
   const names = pointNames(back);
   $('use').innerHTML =
     '<span class="hint">Ausrichten nach:</span>' +
-    ['ls', 'lh', 'nose', 'navel']
+    ['ls', 'kn', 'lh', 'nose', 'navel']
       .map((k) => {
         const K = KEYS.find((x) => x.k == k);
         return `<label class="chk"><input type="checkbox" data-k="${k}" ${K.on ? 'checked' : ''}><span class="dot" style="background:${K.c}"></span>${names[k]}</label>`;
       })
       .join('') +
-    '<span class="hint">Hüfte, Kopf und Bauchnabel zählen nur, wenn sie zu den Schultern passen.</span>';
+    '<span class="hint">Die Schultern sind der Anker. Alle anderen Punkte zählen nur, wenn sie zu den Schultern passen.</span>';
 }
 
 export function initCompare() {

@@ -130,34 +130,34 @@ export function distanceToExamples(d, examples) {
 /** Gesicht sichtbar? Sonst gilt das Bild als Rückenansicht. */
 export const faceVisible = (lm) => (lm[0].visibility ?? 1) > 0.6;
 
+const toward = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+
 /**
- * Ausrichtungspunkte in Pixeln. Der Bauchnabel (von hinten: unterer Rücken) wird aus Schultern
- * und Hüfte geschätzt. Von hinten rät MediaPipe die Nase irgendwo an den Kopf; dort sitzt der
- * rote Punkt stattdessen am Nacken, zwischen Schulter- und Ohrenmitte.
+ * Ausrichtungspunkte in Pixeln: Schultern, Hüfte, Kniemitte (zwischen beiden Knien), dazu
+ * geschätzt der rote Punkt am Hals und der Bauchnabel (von hinten: unterer Rücken).
+ * Halsgrube: knapp über der Schultermitte, Richtung Mund. Nacken (von hinten): zwischen
+ * Schulter- und Ohrenmitte. MediaPipe kennt beide Stellen nicht direkt; korrigierbar im Editor.
  */
 export function alignPoints(lm, W, H) {
   const g = (j) => [lm[j].x * W, lm[j].y * H];
-  const P = { nose: g(0), ls: g(11), rs: g(12), lh: g(23), rh: g(24) };
+  const P = { ls: g(11), rs: g(12), lh: g(23), rh: g(24), kn: mid(g(25), g(26)) };
   const sm = mid(P.ls, P.rs), hm = mid(P.lh, P.rh);
-  P.navel = [sm[0] + (hm[0] - sm[0]) * 0.62, sm[1] + (hm[1] - sm[1]) * 0.62];
-  if (!faceVisible(lm)) {
-    const em = mid(g(7), g(8));
-    P.nose = [sm[0] + (em[0] - sm[0]) * 0.35, sm[1] + (em[1] - sm[1]) * 0.35];
-  }
+  P.navel = toward(sm, hm, 0.62);
+  P.nose = faceVisible(lm) ? toward(sm, mid(g(9), g(10)), 0.15) : toward(sm, mid(g(7), g(8)), 0.35);
   return P;
 }
 
 /** Sichtbarkeit der Ausrichtungspunkte laut MediaPipe (0–1). Geschätzte Punkte erben sie. */
 export function pointVisibility(lm) {
   const v = (j) => Math.round((lm[j].visibility ?? 1) * 100) / 100;
-  const back = !faceVisible(lm);
   return {
-    nose: back ? Math.min(v(11), v(12)) : v(0),
+    nose: Math.min(v(11), v(12)),
     ls: v(11),
     rs: v(12),
     lh: v(23),
     rh: v(24),
     navel: Math.min(v(11), v(12), v(23), v(24)),
+    kn: Math.min(v(25), v(26)),
   };
 }
 
@@ -170,6 +170,7 @@ export function guessPoints(W, H) {
     lh: [0.4 * W, 0.62 * H],
     rh: [0.6 * W, 0.62 * H],
     navel: [0.5 * W, 0.54 * H],
+    kn: [0.5 * W, 0.8 * H],
   };
 }
 

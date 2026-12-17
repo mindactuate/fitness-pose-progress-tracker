@@ -5,6 +5,7 @@ import { state, entriesOf, lastEntryOf, thumbUrl, putEntry, addPose, reload, blo
 import { session, resetSession, pickOf } from './session.js';
 import { video, seek, placeVideo, releaseVideo, frameTime } from './video.js';
 import { captureFrame } from './frames.js';
+import { POINTS_VERSION } from './upgrade.js';
 import { emit, on } from './events.js';
 import { show, whenShown } from './views.js';
 
@@ -170,6 +171,7 @@ async function saveSelection() {
         pts: c.pts,
         pv: c.pv,
         view: c.view,
+        ptsV: POINTS_VERSION,
         desc: c.d,
         src: session.source?.file?.name || '',
         t: c.t,
