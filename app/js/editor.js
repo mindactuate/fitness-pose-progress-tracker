@@ -1,8 +1,9 @@
 // Ausrichtungs-Editor: Punkte im Bild verschieben (mit Lupe) und Feinkorrektur per Regler.
 
 import { $, status, esc, fmtDate, fmtNum } from './util.js';
-import { state, loadImage, putEntry, deleteEntry, reload } from './store.js';
-import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointHelp, groupOf } from './align.js';
+import { state, loadImage, putEntry, deleteEntry, reload, entriesOf } from './store.js';
+import { KEYS, render, matrixOf, frameOf, torsoLength, isBackView, pointHelp, groupOf, groupsFor, ordered } from './align.js';
+import { snapToSpot } from './skin.js';
 import { selectedEntries, renderOptions, droppedText } from './compare.js';
 import { on, emit } from './events.js';
 
@@ -13,7 +14,7 @@ let entry = null; // bearbeiteter Eintrag
 let image = null; // sein Bild
 let view = null; // {sc: Anzeigemaßstab, dpr}
 let drag = null; // {k: Punkt, ox, oy: Versatz zum Zeiger}
-let dropped = new Set(); // Gruppen (ls, lh, nose, navel), die die Ausrichtung gerade weglässt
+let used = null; // Punkte, die die Ausrichtung gerade benutzt (null = alle); die übrigen erscheinen blass
 
 const save = () => putEntry(entry).catch(() => {});
 const redrawCompare = () => emit('compare:redraw');
@@ -27,12 +28,60 @@ async function openEditor(id) {
     (e) => `<option value="${e.id}"${e.id === id ? ' selected' : ''}>${esc(fmtDate(e.date))}${e === L.at(-1) ? ' (Referenz)' : ''}</option>`,
   ).join('');
   image = await loadImage(entry);
+  if (isBackView(L.at(-1) || entry) && !entry.pts.m1) await proposeMarks();
   $('edS').hidden = false;
   $('delAsk').hidden = true;
   setSliders();
   layout();
   drawPreview();
   $('edS').scrollIntoView({ block: 'start' });
+}
+
+// ---------- Merkpunkte (Rücken)
+
+const invert = ([a, b, c, d, e, f]) => {
+  const det = a * d - b * c;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+};
+const shoulderWidth = (P) => Math.hypot(P.ls[0] - P.rs[0], P.ls[1] - P.rs[1]) || 100;
+
+/**
+ * Merkpunkte in diesem Bild vorschlagen: von einem Bild derselben Pose, in dem du sie schon
+ * gesetzt hast, über die aktuelle Ausrichtung herüberrechnen und auf den nächsten dunklen
+ * Fleck einrasten. Vorschläge zählen erst, wenn du sie antippst oder verschiebst.
+ */
+async function proposeMarks() {
+  const ref = selectedEntries().at(-1);
+  const set = (e) => e !== entry && e.pts.m1 && e.pts.m2 && e.moved?.m1 && e.moved?.m2;
+  const src = ref && set(ref) ? ref : entriesOf(entry.pose).find(set);
+  if (!src) return false;
+  const { rotate } = renderOptions();
+  const back = invert(matrixOf(entry, src, frameOf(src), rotate).M);
+  const r = 0.05 * shoulderWidth(ordered(entry.pts));
+  for (const k of ['m1', 'm2']) {
+    const p = [back[0] * src.pts[k][0] + back[2] * src.pts[k][1] + back[4], back[1] * src.pts[k][0] + back[3] * src.pts[k][1] + back[5]];
+    entry.pts[k] = (image && snapToSpot(image, p, r)) || p;
+  }
+  entry.pv = { ...entry.pv, m1: 0, m2: 0 };
+  await save();
+  redrawCompare();
+  return true;
+}
+
+/** Erste Merkpunkte: grob in die Mitte des Rückens, oben und unten; du ziehst sie auf Leberflecke. */
+async function placeMarks() {
+  if (!(await proposeMarks())) {
+    const P = ordered(entry.pts), sm = [(P.ls[0] + P.rs[0]) / 2, (P.ls[1] + P.rs[1]) / 2];
+    const hm = P.lh && P.rh ? [(P.lh[0] + P.rh[0]) / 2, (P.lh[1] + P.rh[1]) / 2] : [sm[0], sm[1] + 1.5 * shoulderWidth(P)];
+    const at = (f, dx) => [sm[0] + (hm[0] - sm[0]) * f + dx, sm[1] + (hm[1] - sm[1]) * f];
+    const sw = shoulderWidth(P);
+    entry.pts.m1 = at(0.25, -0.1 * sw);
+    entry.pts.m2 = at(0.8, 0.15 * sw);
+    entry.pv = { ...entry.pv, m1: 0, m2: 0 };
+    await save();
+  }
+  for (const K of KEYS) if (groupOf(K.k) === 'm1') K.on = true;
+  redrawCompare();
 }
 
 // ---------- Feinkorrektur
@@ -64,17 +113,24 @@ function updateDropped() {
   const { rotate } = renderOptions(), fr = frameOf(ref);
   const others = entry === ref ? L.filter((e) => e !== ref) : [entry];
   const list = new Map();
-  for (const e of others) for (const d of matrixOf(e, ref, fr, rotate).dropped) list.set(d.k, d);
-  dropped = new Set(list.keys());
+  used = others.length ? new Set() : null;
+  let anchor = 'Haut';
+  for (const e of others) {
+    const r = matrixOf(e, ref, fr, rotate);
+    if (r.anchor === 'Schultern') anchor = r.anchor;
+    for (const d of r.dropped) list.set(d.k, d);
+    for (const k of r.keys) used.add(k);
+  }
   const help = pointHelp(isBackView(ref));
   const shown = [...new Set(visibleKeys().map(groupOf))].map((k) => help[k]);
+  $('edMarks').hidden = !isBackView(ref) || !!entry.pts.m1;
   $('edHint').textContent =
     'Punkte ziehen, beim Ziehen zeigt eine Lupe die Stelle vergrößert. ' + shown.join('. ') + '. Weitere Punkte wählst du oben bei „Ausrichten nach“.';
   const why = $('edWhy');
   why.hidden = !list.size;
   why.textContent = list.size
-    ? droppedText([...list.values()], isBackView(ref)) +
-      '. Blasse Punkte zählen nicht. Ziehst du sie an die richtige Stelle, zählen sie wieder, sofern sie dann zu den Schultern passen.'
+    ? droppedText([...list.values()], isBackView(ref), anchor) +
+      '. Blasse Punkte zählen nicht. Tippst du sie an oder ziehst sie an die richtige Stelle, zählen sie, sofern sie dann passen.'
     : '';
 }
 
@@ -92,8 +148,11 @@ async function drawPreview() {
 
 // ---------- Punkte im Bild
 
-/** Nur die Punkte zeigen, die gerade gewählt sind (und im Bild vorhanden). */
-const visibleKeys = () => KEYS.filter((K) => K.on && entry?.pts[K.k]).map((K) => K.k);
+/** Nur die Punkte zeigen, die zur Ansicht gehören, gerade gewählt sind und im Bild vorhanden. */
+const visibleKeys = () => {
+  const groups = groupsFor(isBackView(selectedEntries().at(-1) || entry));
+  return KEYS.filter((K) => K.on && entry?.pts[K.k] && groups.includes(groupOf(K.k))).map((K) => K.k);
+};
 
 function layout() {
   if (!image || $('edS').hidden) return;
@@ -118,7 +177,7 @@ function drawPoints() {
   ctx.lineWidth = 2;
   ctx.strokeStyle = 'rgba(255,255,255,.85)';
   const keys = visibleKeys();
-  for (const [a, b] of [['ls', 'rs'], ['lh', 'rh']].filter(([a]) => keys.includes(a))) {
+  for (const [a, b] of [['ls', 'rs'], ['lh', 'rh'], ['m1', 'm2']].filter(([a]) => keys.includes(a))) {
     ctx.beginPath();
     ctx.moveTo(...q(a));
     ctx.lineTo(...q(b));
@@ -126,7 +185,7 @@ function drawPoints() {
   }
   for (const K of KEYS.filter((K) => keys.includes(K.k))) {
     const [x, y] = q(K.k);
-    const off = dropped.has(groupOf(K.k));
+    const off = used && !used.has(K.k);
     ctx.beginPath();
     ctx.arc(x, y, 9, 0, 7);
     ctx.fillStyle = K.c;
@@ -229,6 +288,7 @@ export function initEditor() {
     await save();
   });
   $('edDone').addEventListener('click', () => ($('edS').hidden = true));
+  $('edMarks').addEventListener('click', placeMarks);
   $('edDel').addEventListener('click', () => ($('delAsk').hidden = false));
   $('delNo').addEventListener('click', () => ($('delAsk').hidden = true));
   $('delYes').addEventListener('click', async () => {

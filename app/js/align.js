@@ -5,11 +5,11 @@
 // die gewählten Punkte bestimmt; dazu kommt die manuelle Feinkorrektur (adj). Der Körper selbst
 // wird dabei nicht verzerrt.
 //
-// Anker sind die Schultern: Sie werden in fast jeder Pose zuverlässig erkannt. Standardmäßig
-// kommt die Kniemitte dazu: Knie sind auch in Unterwäsche gut zu sehen und liegen weit von den
-// Schultern weg, das macht die Größe genau. Alle Punkte außer den Schultern zählen nur, wenn sie
-// zu den Schultern passen (siehe choosePoints). Von hinten oder wenn Arme und Hände davor sind,
-// rät die Erkennung Hüfte und Bauchnabel oft falsch.
+// Anker sind Punkte auf der Haut, die sich mit Training kaum verschieben: von vorne Brustwarzen
+// und Bauchnabel (automatisch erkannt, siehe skin.js), von hinten zwei Merkpunkte, die du auf
+// zwei Leberflecke setzt. An echten Progress-Bildern waren beide deutlich genauer als die
+// Schultern, die MediaPipe nur schätzt. Fehlen sie, springen die Schultern ein. Alle anderen
+// Punkte zählen nur, wenn sie zu den Ankern passen (siehe choosePoints).
 //
 // Matrizen im Canvas-Format [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f
 
@@ -17,91 +17,135 @@ import { mid, fmtDate } from './util.js';
 import { loadImage } from './store.js';
 
 /**
- * Ausrichtungspunkte; `on` = wird für die Ausrichtung benutzt (im Vergleich umschaltbar).
- * nose ist der rote Punkt am Hals: von vorne die Halsgrube, von hinten der Nacken (der
- * Schlüssel heißt aus alten Zeiten noch nose). kn ist die Mitte zwischen den Knien.
+ * Ausrichtungspunkte; `on` = darf für die Ausrichtung benutzt werden (im Vergleich umschaltbar).
+ * nl/nr: Brustwarzen (nl links im Bild), m1/m2: Merkpunkte am Rücken (oben/unten, von dir auf
+ * Leberflecke gesetzt). nose ist der rote Punkt am Hals: von vorne die Halsgrube, von hinten
+ * der Nacken (der Schlüssel heißt aus alten Zeiten noch nose).
  */
 export const KEYS = [
-  { k: 'nose', c: '#e8251a', on: false },
+  { k: 'nl', c: '#ff4f9a', on: true },
+  { k: 'nr', c: '#ff4f9a', on: true },
+  { k: 'navel', c: '#f0a500', on: true },
+  { k: 'm1', c: '#00b8d4', on: true },
+  { k: 'm2', c: '#00b8d4', on: true },
   { k: 'ls', c: '#1f7ae0', on: true },
   { k: 'rs', c: '#1f7ae0', on: true },
-  { k: 'navel', c: '#f0a500', on: false },
   { k: 'lh', c: '#16a06a', on: false },
   { k: 'rh', c: '#16a06a', on: false },
-  { k: 'kn', c: '#8a4dd6', on: true },
+  { k: 'nose', c: '#e8251a', on: false },
 ];
-const isOn = (k) => KEYS.find((K) => K.k === k).on;
+const isOn = (k) => !!KEYS.find((K) => K.k === k)?.on;
 
-/** Gruppen, die gemeinsam benutzt oder weggelassen werden. */
-const OPTIONAL_GROUPS = [['kn'], ['lh', 'rh'], ['nose'], ['navel']];
+/** Punktgruppen je Ansicht, in der Reihenfolge für Auswahl und Editor. */
+export const groupsFor = (back) => (back ? ['m1', 'ls', 'lh', 'nose'] : ['nl', 'navel', 'ls', 'lh', 'nose']);
+/** Anker je Ansicht: Haben beide Bilder sie, richtet die App nur nach ihnen aus. */
+const ANCHORS = { front: [['nl', 'nr'], ['navel']], back: [['m1', 'm2']] };
+/** Paare, deren Seiten die Erkennung vertauschen kann. */
+const PAIRS = [['ls', 'rs'], ['lh', 'rh'], ['nl', 'nr']];
+const membersOf = (g) => (g === 'ls' ? ['ls', 'rs'] : g === 'lh' ? ['lh', 'rh'] : g === 'nl' ? ['nl', 'nr'] : g === 'm1' ? ['m1', 'm2'] : [g]);
 
 /**
- * Wie weit ein Punkt von der Stelle entfernt liegen darf, an der ihn die Schultern erwarten
- * lassen: 12 % seines Abstands zur Schultermitte, mindestens 0,18 Schulterbreiten. Weiter
- * entfernte Punkte (Knie) bekommen so mehr Spielraum als nahe (Hals, Hüfte). Nachgemessen an
+ * Wie weit ein Punkt von der Stelle entfernt liegen darf, an der ihn die Anker erwarten lassen:
+ * 12 % seines Abstands zur Mitte der Anker, mindestens 0,18 Schulterbreiten. Nachgemessen an
  * echten Vergleichen: Hüfte auf den Fäusten 0,27, Hüfte von hinten 0,21, brauchbare Hüfte 0,12
  * Schulterbreiten. Selbst gesetzte Punkte bekommen doppelt so viel Spielraum.
  */
 export const MAX_OFF_SHARE = 0.12;
 export const MAX_OFF_MIN = 0.18;
-/** Darunter gilt ein Punkt als verdeckt (Sichtbarkeit laut MediaPipe, 0–1). */
+/** Darunter gilt ein Punkt als verdeckt bzw. nicht gefunden (0–1). */
 export const MIN_VISIBILITY = 0.5;
 
 /** Rückenansicht? Gespeichert seit dieser Version, sonst aus Posenname oder Fingerabdruck. */
 export function isBackView(e) {
   if (!e) return false;
-  if (/r(ü|ue)cken|back/i.test(e.pose || '')) return true;
+  if (/r(ü|ue)cken|back|hinten/i.test(e.pose || '')) return true;
   if (e.view) return e.view === 'back';
   return Array.isArray(e.desc) && e.desc.at(-1) === 0; // letzter Wert: Gesicht sichtbar
 }
 
 /** Namen der Punktgruppen, je nach Ansicht. */
 export const pointNames = (back) => ({
+  nl: 'Brustwarzen',
+  navel: 'Bauchnabel',
+  m1: 'Merkpunkte',
   ls: 'Schultern',
-  kn: 'Kniemitte',
   lh: 'Hüfte',
   nose: back ? 'Nacken' : 'Halsgrube',
-  navel: back ? 'unterer Rücken' : 'Bauchnabel',
 });
 
 /** Wohin die Punkte gehören, für den Editor. */
 export const pointHelp = (back) => ({
-  ls: 'Blau: Schultern, auf die knöcherne Schulterecke (nicht auf den Muskel)',
-  kn: back ? 'Lila: Kniemitte, zwischen die Kniekehlen' : 'Lila: Kniemitte, zwischen die Kniescheiben',
+  nl: 'Rosa: Brustwarzen, jeweils in die Mitte',
+  navel: 'Gelb: Bauchnabel',
+  m1: 'Türkis: Merkpunkte, auf zwei markante, einzeln stehende Leberflecke, einen oben und einen unten am Rücken, in jedem Bild dieselben',
+  ls: 'Blau: Schultern, nur Ersatz, wenn die anderen Punkte fehlen; auf die knöcherne Schulterecke (nicht auf den Muskel)',
   lh: 'Grün: Hüfte',
   nose: back ? 'Rot: Nacken, auf den vorstehenden Halswirbel' : 'Rot: Halsgrube, die Mulde oben am Brustbein',
-  navel: back ? 'Gelb: unterer Rücken, zwischen die zwei Grübchen' : 'Gelb: Bauchnabel',
 });
-export const groupOf = (k) => (k === 'rs' ? 'ls' : k === 'rh' ? 'lh' : k);
+export const groupOf = (k) => ({ rs: 'ls', rh: 'lh', nr: 'nl', m2: 'm1' })[k] || k;
 
 const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const apply = (m, p) => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
 
 /**
+ * Punkte mit einheitlicher Seitenzuordnung: In jedem Paar steht der Punkt weiter links im Bild
+ * zuerst. Die Erkennung vertauscht von hinten manchmal links und rechts; ohne diese Ordnung
+ * käme dann ein gespiegeltes oder auf dem Kopf stehendes Bild heraus.
+ */
+export function ordered(P) {
+  const Q = { ...P };
+  for (const [a, b] of PAIRS) if (Q[a] && Q[b] && Q[a][0] > Q[b][0]) [Q[a], Q[b]] = [Q[b], Q[a]];
+  return Q;
+}
+
+/** Sind die Schultern offensichtlich falsch erkannt (schmaler als die Hüfte)? */
+export function shouldersImplausible(P) {
+  if (!P.ls || !P.rs || !P.lh || !P.rh) return false;
+  return dist(P.ls, P.rs) < 0.9 * dist(P.lh, P.rh);
+}
+
+/** Punkt sichtbar bzw. gefunden: selbst gesetzt oder laut Erkennung sicher genug. */
+const seen = (e, k) => !!e.moved?.[k] || (e.pv?.[k] ?? 1) >= MIN_VISIBILITY;
+
+/**
  * Welche Punkte für die Ausrichtung von e auf ref zählen.
- * Ergebnis: {keys, dropped: [{k, why: 'verdeckt' | 'passt nicht', off}]}, k = Gruppe (ls, lh, nose, navel).
+ * Ergebnis: {keys, anchor: 'Haut' | 'Schultern', dropped: [{k, why, off}]}; k = Gruppe,
+ * why = 'verdeckt' | 'passt nicht' | 'unplausibel'.
  */
 export function choosePoints(e, ref, rotate) {
-  // Gewählte Punkte, die in beiden Bildern vorhanden sind (alte Einträge haben noch keine Kniemitte)
-  const on = KEYS.filter((K) => K.on && e.pts[K.k] && ref.pts[K.k]).map((K) => K.k);
-  // Ohne Schultern als Anker: alle gewählten Punkte gleich behandeln (wie früher)
-  if (!on.includes('ls')) return { keys: on.length >= 2 ? on : ['ls', 'rs', 'lh', 'rh'], dropped: [] };
-  const keys = ['ls', 'rs'], dropped = [];
-  if (e === ref) return { keys: on, dropped };
-  const base = fit(e.pts, ref.pts, rotate, keys);
-  const sm = mid(ref.pts.ls, ref.pts.rs), sw = dist(ref.pts.ls, ref.pts.rs) || 1;
-  for (const g of OPTIONAL_GROUPS) {
-    if (!on.includes(g[0])) continue;
-    const moved = g.some((k) => e.moved?.[k] || ref.moved?.[k]);
-    const hidden = !moved && g.some((k) => (e.pv?.[k] ?? 1) < MIN_VISIBILITY || (ref.pv?.[k] ?? 1) < MIN_VISIBILITY);
-    const off = Math.max(...g.map((k) => dist(apply(base.m, e.pts[k]), ref.pts[k]))) / sw;
-    const reach = Math.max(...g.map((k) => dist(ref.pts[k], sm))) / sw; // Abstand zur Schultermitte
-    const limit = Math.max(MAX_OFF_MIN, MAX_OFF_SHARE * reach) * (moved ? 2 : 1);
-    if (hidden) dropped.push({ k: g[0], why: 'verdeckt', off });
-    else if (off > limit) dropped.push({ k: g[0], why: 'passt nicht', off });
-    else keys.push(...g);
+  const A = ordered(e.pts), B = ordered(ref.pts), back = isBackView(ref);
+  const has = (k) => isOn(k) && A[k] && B[k];
+  const groups = groupsFor(back).filter((g) => membersOf(g).every(has));
+  if (e === ref) return { keys: groups.flatMap(membersOf), anchor: 'Haut', dropped: [] };
+  const dropped = [];
+  const usable = (g) => membersOf(g).every((k) => seen(e, k) && seen(ref, k));
+
+  // Anker: Haut, sonst Schultern
+  let anchors = ANCHORS[back ? 'back' : 'front'].map((g) => g[0]).filter((g) => groups.includes(g) && usable(g));
+  let anchor = 'Haut';
+  if (anchors.flatMap(membersOf).length < 2) {
+    anchor = 'Schultern';
+    anchors = groups.includes('ls') ? ['ls'] : [];
+    if (!anchors.length) return { keys: ['ls', 'rs', 'lh', 'rh'].filter((k) => A[k] && B[k]), anchor, dropped };
+    if (shouldersImplausible(A) || shouldersImplausible(B)) dropped.push({ k: 'ls', why: 'unplausibel', off: 0 });
   }
-  return { keys, dropped };
+  const keys = anchors.flatMap(membersOf);
+  const base = fit(A, B, rotate, keys);
+  const center = keys.reduce((s, k) => [s[0] + B[k][0] / keys.length, s[1] + B[k][1] / keys.length], [0, 0]);
+  const unit = Math.max(B.ls && B.rs ? dist(B.ls, B.rs) : 0, ...keys.map((k) => dist(B[k], center)), 1);
+
+  for (const g of groups) {
+    if (anchors.includes(g) || (anchor === 'Haut' && g === 'ls')) continue; // Schultern nur als Rückfall
+    const ks = membersOf(g);
+    const moved = ks.some((k) => e.moved?.[k] || ref.moved?.[k]);
+    const off = Math.max(...ks.map((k) => dist(apply(base.m, A[k]), B[k]))) / unit;
+    const reach = Math.max(...ks.map((k) => dist(B[k], center))) / unit;
+    const limit = Math.max(MAX_OFF_MIN, MAX_OFF_SHARE * reach) * (moved ? 2 : 1);
+    if (!usable(g)) dropped.push({ k: g, why: 'verdeckt', off });
+    else if (off > limit) dropped.push({ k: g, why: 'passt nicht', off });
+    else keys.push(...ks);
+  }
+  return { keys, anchor, dropped };
 }
 
 const IDENTITY = { m: [1, 0, 0, 1, 0, 0], s: 1, th: 0, tx: 0, ty: 0, rms: 0 };
@@ -175,12 +219,12 @@ function adjustMatrix(e, fr) {
 
 /**
  * Gesamttransformation eines Eintrags auf die Referenz:
- * {M, F (automatischer Anteil), keys (benutzte Punkte), dropped (weggelassene Gruppen)}.
+ * {M, F (automatischer Anteil), keys (benutzte Punkte), anchor, dropped (weggelassene Gruppen)}.
  */
 export function matrixOf(e, ref, fr, rotate) {
-  const { keys, dropped } = choosePoints(e, ref, rotate);
-  const F = e === ref ? IDENTITY : fit(e.pts, ref.pts, rotate, keys);
-  return { M: mul(adjustMatrix(e, fr), F.m), F, keys, dropped };
+  const { keys, anchor, dropped } = choosePoints(e, ref, rotate);
+  const F = e === ref ? IDENTITY : fit(ordered(e.pts), ordered(ref.pts), rotate, keys);
+  return { M: mul(adjustMatrix(e, fr), F.m), F, keys, anchor, dropped };
 }
 
 export const hasAdjustment = (e) => !!e.adj && (e.adj.s != 1 || e.adj.dx || e.adj.dy || e.adj.r);
@@ -241,9 +285,11 @@ export async function render(cv, list, ref, how, opts) {
     x.strokeStyle = 'rgba(232,37,26,.85)';
     x.lineWidth = 2;
     // Linien auf Höhe der gewählten Punkte der Referenz
+    const back = isBackView(ref), P = ref.pts;
     const ys = [fr.sm[1]];
     if (isOn('lh')) ys.push(fr.hm[1]);
-    for (const k of ['kn', 'nose', 'navel']) if (isOn(k) && ref.pts[k]) ys.push(ref.pts[k][1]);
+    if (!back && isOn('nl') && P.nl && P.nr) ys.push((P.nl[1] + P.nr[1]) / 2);
+    for (const k of back ? ['m1', 'm2', 'nose'] : ['navel', 'nose']) if (isOn(k) && P[k]) ys.push(P[k][1]);
     for (const y of ys) {
       const yy = py + TOP + K * (y - y0);
       x.beginPath();

@@ -3,7 +3,7 @@
 
 import { $, status, esc, fmtDate, fmtSeconds, fmtNum, shareOrDownload } from './util.js';
 import { state, entriesOf, thumbUrl } from './store.js';
-import { KEYS, render, matrixOf, hasAdjustment, isBackView, pointNames, groupOf } from './align.js';
+import { KEYS, render, matrixOf, hasAdjustment, isBackView, pointNames, groupOf, groupsFor } from './align.js';
 import { on, emit } from './events.js';
 import { whenShown, isShown } from './views.js';
 
@@ -113,10 +113,17 @@ const shoulderWidth = (e) => Math.hypot(e.pts.ls[0] - e.pts.rs[0], e.pts.ls[1] -
 const sizeInFrame = (e) => (e.W && e.H ? shoulderWidth(e) / Math.max(e.W, e.H) : null);
 
 /** Welche Punkte weggelassen wurden, in Worten. */
-export function droppedText(dropped, back) {
+export function droppedText(dropped, back, anchor = 'Schultern') {
   const names = pointNames(back);
+  const to = anchor === 'Haut' ? (back ? 'zu den Merkpunkten' : 'zu Brustwarzen und Bauchnabel') : 'zu den Schultern';
   return dropped
-    .map((d) => `${names[d.k]} ${d.why === 'verdeckt' ? 'verdeckt' : 'passt nicht zu den Schultern'}, nicht benutzt`)
+    .map((d) =>
+      d.why === 'unplausibel'
+        ? 'Schultern vermutlich falsch erkannt (schmaler als die Hüfte), bitte im Editor setzen'
+        : d.k === 'm1' && d.why === 'verdeckt'
+          ? 'Merkpunkte noch nicht bestätigt (im Editor antippen oder verschieben)'
+          : `${names[d.k]} ${d.why === 'verdeckt' ? (d.k === 'nl' || d.k === 'navel' ? 'nicht gefunden' : 'verdeckt') : 'passt nicht ' + to}, nicht benutzt`,
+    )
     .join(' · ');
 }
 
@@ -126,13 +133,15 @@ function showWarnings(L, ref, fr, rotate) {
   const warnings = [];
   for (const e of L) {
     if (e === ref) continue;
-    const { F, keys, dropped } = matrixOf(e, ref, fr, rotate);
+    const { F, keys, anchor, dropped } = matrixOf(e, ref, fr, rotate);
     const why = [];
     if (e.lens && ref.lens && e.lens !== ref.lens) why.push('andere Kamera oder anderes Objektiv');
     const size = sizeInFrame(e) / sizeInFrame(ref);
     if (size > 1.12) why.push(`du bist ${Math.round((size - 1) * 100)} % größer im Bild, die Kamera stand näher`);
     else if (size && size < 1 / 1.12) why.push(`du bist ${Math.round((1 - size) * 100)} % kleiner im Bild, die Kamera stand weiter weg`);
-    if (dropped.length) why.push(droppedText(dropped, back));
+    if (dropped.length) why.push(droppedText(dropped, back, anchor));
+    if (back && anchor === 'Schultern')
+      why.push(ref.pts.m1 ? 'Merkpunkte fehlen in diesem Bild, setze sie unter „Ausrichten“' : 'genauer wird es mit zwei Merkpunkten auf Leberflecken (unter „Ausrichten“)');
     if (keys.length > 2 && F.rms > 0.08 * shoulderWidth(ref))
       why.push(`Punkte passen nach der Ausrichtung schlecht (Ø ${fmtNum((F.rms / shoulderWidth(ref)) * 100, 0)} % der Schulterbreite)`);
     if (why.length) {
@@ -202,21 +211,24 @@ function renderPointChoice(back) {
   const names = pointNames(back);
   $('use').innerHTML =
     '<span class="hint">Ausrichten nach:</span>' +
-    ['ls', 'kn', 'lh', 'nose', 'navel']
+    groupsFor(back)
       .map((k) => {
         const K = KEYS.find((x) => x.k == k);
         return `<label class="chk"><input type="checkbox" data-k="${k}" ${K.on ? 'checked' : ''}><span class="dot" style="background:${K.c}"></span>${names[k]}</label>`;
       })
       .join('') +
-    '<span class="hint">Die Schultern sind der Anker. Alle anderen Punkte zählen nur, wenn sie zu den Schultern passen.</span>';
+    `<span class="hint">${
+      back
+        ? 'Die Merkpunkte haben Vorrang. Fehlen sie, richtet die App nach den Schultern aus.'
+        : 'Brustwarzen und Bauchnabel haben Vorrang. Fehlen sie, richtet die App nach den Schultern aus.'
+    } Weitere Punkte zählen nur, wenn sie dazu passen.</span>`;
 }
 
 export function initCompare() {
   renderPointChoice(false);
   $('use').addEventListener('change', (e) => {
     const k = e.target.dataset.k;
-    const group = k == 'ls' ? ['ls', 'rs'] : k == 'lh' ? ['lh', 'rh'] : [k];
-    for (const K of KEYS) if (group.includes(K.k)) K.on = e.target.checked;
+    for (const K of KEYS) if (groupOf(K.k) === k) K.on = e.target.checked;
     scheduleDraw();
   });
 

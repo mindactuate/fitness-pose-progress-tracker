@@ -127,23 +127,30 @@ export function distanceToExamples(d, examples) {
 
 // ---------- Punkte für die Ausrichtung
 
-/** Gesicht sichtbar? Sonst gilt das Bild als Rückenansicht. */
+/** Gesicht sichtbar? */
 export const faceVisible = (lm) => (lm[0].visibility ?? 1) > 0.6;
+
+/**
+ * Von vorne oder von hinten? MediaPipe meldet die Nase auch von hinten oft als sichtbar. Dazu
+ * kommt die Seitenfolge der Schultern: Von vorne liegt die linke Schulter (11) rechts im Bild, von
+ * hinten links. Von vorne nur, wenn beides passt. Nachgeprüft an drei Front- und drei Rückenbildern.
+ */
+export const viewOf = (lm) => (faceVisible(lm) && lm[11].x >= lm[12].x ? 'front' : 'back');
 
 const toward = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 
 /**
- * Ausrichtungspunkte in Pixeln: Schultern, Hüfte, Kniemitte (zwischen beiden Knien), dazu
- * geschätzt der rote Punkt am Hals und der Bauchnabel (von hinten: unterer Rücken).
+ * Ausrichtungspunkte in Pixeln: Schultern und Hüfte, dazu geschätzt der rote Punkt am Hals und
+ * der Bauchnabel (von vorne ersetzt skin.js die Schätzung durch den gefundenen Nabel).
  * Halsgrube: knapp über der Schultermitte, Richtung Mund. Nacken (von hinten): zwischen
  * Schulter- und Ohrenmitte. MediaPipe kennt beide Stellen nicht direkt; korrigierbar im Editor.
  */
 export function alignPoints(lm, W, H) {
   const g = (j) => [lm[j].x * W, lm[j].y * H];
-  const P = { ls: g(11), rs: g(12), lh: g(23), rh: g(24), kn: mid(g(25), g(26)) };
+  const P = { ls: g(11), rs: g(12), lh: g(23), rh: g(24) };
   const sm = mid(P.ls, P.rs), hm = mid(P.lh, P.rh);
   P.navel = toward(sm, hm, 0.62);
-  P.nose = faceVisible(lm) ? toward(sm, mid(g(9), g(10)), 0.15) : toward(sm, mid(g(7), g(8)), 0.35);
+  P.nose = viewOf(lm) === 'front' ? toward(sm, mid(g(9), g(10)), 0.15) : toward(sm, mid(g(7), g(8)), 0.35);
   return P;
 }
 
@@ -157,7 +164,6 @@ export function pointVisibility(lm) {
     lh: v(23),
     rh: v(24),
     navel: Math.min(v(11), v(12), v(23), v(24)),
-    kn: Math.min(v(25), v(26)),
   };
 }
 
@@ -170,7 +176,6 @@ export function guessPoints(W, H) {
     lh: [0.4 * W, 0.62 * H],
     rh: [0.6 * W, 0.62 * H],
     navel: [0.5 * W, 0.54 * H],
-    kn: [0.5 * W, 0.8 * H],
   };
 }
 
@@ -182,7 +187,7 @@ export function ruleGuess(lm) {
   const torso = Math.hypot(hm[0] - sm[0], hm[1] - sm[1]) || 1;
   const shoulderWidth = Math.abs(P(11).x - P(12).x) / torso;
   if (shoulderWidth < 0.45) return 'Seite';
-  if (!faceVisible(lm)) return 'Rücken';
+  if (viewOf(lm) === 'back') return 'Rücken';
   const angle = (a, b, c) => {
     const v1 = [P(a).x - P(b).x, P(a).y - P(b).y], v2 = [P(c).x - P(b).x, P(c).y - P(b).y];
     const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1);
