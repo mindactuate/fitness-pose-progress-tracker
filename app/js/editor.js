@@ -2,8 +2,8 @@
 
 import { $, status, esc, fmtDate, fmtNum } from './util.js';
 import { state, loadImage, putEntry, deleteEntry, reload } from './store.js';
-import { KEYS, render } from './align.js';
-import { selectedEntries, renderOptions } from './compare.js';
+import { KEYS, render, matrixOf, frameOf, isBackView, pointNames, groupOf } from './align.js';
+import { selectedEntries, renderOptions, droppedText } from './compare.js';
 import { on, emit } from './events.js';
 
 const NO_ADJ = { s: 1, dx: 0, dy: 0, r: 0 };
@@ -13,6 +13,7 @@ let entry = null; // bearbeiteter Eintrag
 let image = null; // sein Bild
 let view = null; // {sc: Anzeigemaßstab, dpr}
 let drag = null; // {k: Punkt, ox, oy: Versatz zum Zeiger}
+let dropped = new Set(); // Gruppen (ls, lh, nose, navel), die die Ausrichtung gerade weglässt
 
 const save = () => putEntry(entry).catch(() => {});
 const redrawCompare = () => emit('compare:redraw');
@@ -53,10 +54,37 @@ function showAdjustment() {
   $('aRv').textContent = fmtNum(a.r, 1) + '°';
 }
 
+/**
+ * Welche Punkte die Ausrichtung für dieses Bild weglässt, und warum. Beim Referenzbild: was bei
+ * irgendeinem der verglichenen Bilder wegfällt.
+ */
+function updateDropped() {
+  const L = selectedEntries(), ref = L.at(-1);
+  if (!entry || !ref) return;
+  const { rotate } = renderOptions(), fr = frameOf(ref);
+  const others = entry === ref ? L.filter((e) => e !== ref) : [entry];
+  const list = new Map();
+  for (const e of others) for (const d of matrixOf(e, ref, fr, rotate).dropped) list.set(d.k, d);
+  dropped = new Set(list.keys());
+  const n = pointNames(isBackView(ref));
+  $('edHint').textContent =
+    `Punkte ziehen, beim Ziehen zeigt eine Lupe die Stelle vergrößert. Blau: ${n.ls}, Grün: ${n.lh}, ` +
+    `Rot: ${n.nose}, Gelb: ${n.navel}.` +
+    ' Schultern am besten auf die knöcherne Schulterecke setzen, nicht auf den Muskel.';
+  const why = $('edWhy');
+  why.hidden = !list.size;
+  why.textContent = list.size
+    ? droppedText([...list.values()], isBackView(ref)) +
+      '. Blasse Punkte zählen nicht. Ziehst du sie an die richtige Stelle, zählen sie wieder, sofern sie dann zu den Schultern passen.'
+    : '';
+}
+
 /** Vorschau: dieses Bild halbtransparent über der Referenz. */
 async function drawPreview() {
   const L = selectedEntries();
   if (!entry || !L.length || $('edS').hidden) return;
+  updateDropped();
+  drawPoints();
   const ref = L.at(-1);
   const opts = { ...renderOptions(), labels: false };
   if (entry === ref) await render($('prev'), [ref], ref, 'single', opts);
@@ -95,14 +123,17 @@ function drawPoints() {
   }
   for (const K of KEYS) {
     const [x, y] = q(K.k);
+    const off = dropped.has(groupOf(K.k));
     ctx.beginPath();
     ctx.arc(x, y, 9, 0, 7);
     ctx.fillStyle = K.c;
-    ctx.globalAlpha = K.on ? 1 : 0.45;
+    ctx.globalAlpha = K.on && !off ? 1 : 0.4;
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#fff';
+    ctx.setLineDash(off ? [4, 3] : []);
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   }
   if (drag) drawLoupe(q(drag.k), P[drag.k], sc);
@@ -152,6 +183,7 @@ function onPointerDown(e) {
   }
   if (!best) return;
   drag = { k: best, ox: P[best][0] * view.sc - x, oy: P[best][1] * view.sc - y };
+  entry.moved = { ...entry.moved, [best]: true }; // selbst gesetzt: zählt auch, wenn als verdeckt gemeldet
   ed.setPointerCapture(e.pointerId);
   drawPoints();
 }

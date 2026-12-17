@@ -127,13 +127,38 @@ export function distanceToExamples(d, examples) {
 
 // ---------- Punkte für die Ausrichtung
 
-/** Ausrichtungspunkte in Pixeln. Der Bauchnabel wird aus Schultern und Hüfte geschätzt. */
+/** Gesicht sichtbar? Sonst gilt das Bild als Rückenansicht. */
+export const faceVisible = (lm) => (lm[0].visibility ?? 1) > 0.6;
+
+/**
+ * Ausrichtungspunkte in Pixeln. Der Bauchnabel (von hinten: unterer Rücken) wird aus Schultern
+ * und Hüfte geschätzt. Von hinten rät MediaPipe die Nase irgendwo an den Kopf; dort sitzt der
+ * rote Punkt stattdessen am Nacken, zwischen Schulter- und Ohrenmitte.
+ */
 export function alignPoints(lm, W, H) {
   const g = (j) => [lm[j].x * W, lm[j].y * H];
   const P = { nose: g(0), ls: g(11), rs: g(12), lh: g(23), rh: g(24) };
   const sm = mid(P.ls, P.rs), hm = mid(P.lh, P.rh);
   P.navel = [sm[0] + (hm[0] - sm[0]) * 0.62, sm[1] + (hm[1] - sm[1]) * 0.62];
+  if (!faceVisible(lm)) {
+    const em = mid(g(7), g(8));
+    P.nose = [sm[0] + (em[0] - sm[0]) * 0.35, sm[1] + (em[1] - sm[1]) * 0.35];
+  }
   return P;
+}
+
+/** Sichtbarkeit der Ausrichtungspunkte laut MediaPipe (0–1). Geschätzte Punkte erben sie. */
+export function pointVisibility(lm) {
+  const v = (j) => Math.round((lm[j].visibility ?? 1) * 100) / 100;
+  const back = !faceVisible(lm);
+  return {
+    nose: back ? Math.min(v(11), v(12)) : v(0),
+    ls: v(11),
+    rs: v(12),
+    lh: v(23),
+    rh: v(24),
+    navel: Math.min(v(11), v(12), v(23), v(24)),
+  };
 }
 
 /** Grobe Startpunkte, wenn keine Person erkannt wurde (von Hand im Editor korrigierbar). */
@@ -155,9 +180,8 @@ export function ruleGuess(lm) {
   const hm = mid([P(23).x, P(23).y], [P(24).x, P(24).y]);
   const torso = Math.hypot(hm[0] - sm[0], hm[1] - sm[1]) || 1;
   const shoulderWidth = Math.abs(P(11).x - P(12).x) / torso;
-  const faceVisible = P(0).visibility > 0.6;
   if (shoulderWidth < 0.45) return 'Seite';
-  if (!faceVisible) return 'Rücken';
+  if (!faceVisible(lm)) return 'Rücken';
   const angle = (a, b, c) => {
     const v1 = [P(a).x - P(b).x, P(a).y - P(b).y], v2 = [P(c).x - P(b).x, P(c).y - P(b).y];
     const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1);

@@ -3,7 +3,7 @@
 
 import { $, status, esc, fmtDate, fmtSeconds, fmtNum, mid, shareOrDownload } from './util.js';
 import { state, entriesOf, thumbUrl } from './store.js';
-import { KEYS, render, matrixOf, hasAdjustment } from './align.js';
+import { KEYS, render, matrixOf, hasAdjustment, isBackView, pointNames, groupOf } from './align.js';
 import { on, emit } from './events.js';
 import { whenShown, isShown } from './views.js';
 
@@ -98,6 +98,7 @@ async function drawNow() {
     how = cmp.mode;
   }
   const opts = renderOptions();
+  renderPointChoice(isBackView(ref));
   const r = await render($('out'), list, ref, how, opts);
   if (seq !== drawSeq) return; // inzwischen neuer Auftrag
   showWarnings(L, ref, r.fr, opts.rotate);
@@ -106,21 +107,40 @@ async function drawNow() {
   emit('compare:drawn');
 }
 
+const shoulderWidth = (e) => Math.hypot(e.pts.ls[0] - e.pts.rs[0], e.pts.ls[1] - e.pts.rs[1]) || 1;
+
+/** Wie groß die Person im Bild ist: Schulterbreite relativ zur langen Bildseite. */
+const sizeInFrame = (e) => (e.W && e.H ? shoulderWidth(e) / Math.max(e.W, e.H) : null);
+
+/** Welche Punkte weggelassen wurden, in Worten. */
+export function droppedText(dropped, back) {
+  const names = pointNames(back);
+  return dropped
+    .map((d) => `${names[d.k]} ${d.why === 'verdeckt' ? 'verdeckt' : 'passt nicht zu den Schultern'}, nicht benutzt`)
+    .join(' · ');
+}
+
 /** Hinweise, wenn ein Termin vermutlich anders aufgenommen wurde. */
 function showWarnings(L, ref, fr, rotate) {
-  const headRatio = (e) => {
-    const P = e.pts, s = mid(P.ls, P.rs), h = mid(P.lh, P.rh);
-    return (s[1] - P.nose[1]) / Math.hypot(h[0] - s[0], h[1] - s[1]);
-  };
+  const back = isBackView(ref);
+  // Abstand Nase–Schulterlinie in Schulterbreiten: ändert sich mit der Kamerahöhe
+  const headRatio = (e) => (mid(e.pts.ls, e.pts.rs)[1] - e.pts.nose[1]) / shoulderWidth(e);
   const warnings = [];
   for (const e of L) {
     if (e === ref) continue;
-    const { F } = matrixOf(e, ref, fr, rotate);
+    const { F, keys, dropped } = matrixOf(e, ref, fr, rotate);
     const why = [];
     if (e.lens && ref.lens && e.lens !== ref.lens) why.push('andere Kamera oder anderes Objektiv');
-    const rr = headRatio(e) / headRatio(ref);
-    if (Math.abs(rr - 1) > 0.12) why.push(`Kopf-Rumpf-Verhältnis weicht ${Math.round(Math.abs(rr - 1) * 100)} % ab (Kamera stand vermutlich anders)`);
-    if (F.rms > 0.05 * fr.T) why.push(`Punkte passen nach der Ausrichtung schlecht (Ø ${fmtNum((F.rms / fr.T) * 100, 0)} % der Rumpflänge)`);
+    const size = sizeInFrame(e) / sizeInFrame(ref);
+    if (size > 1.12) why.push(`du bist ${Math.round((size - 1) * 100)} % größer im Bild, die Kamera stand näher`);
+    else if (size && size < 1 / 1.12) why.push(`du bist ${Math.round((1 - size) * 100)} % kleiner im Bild, die Kamera stand weiter weg`);
+    if (!back && !dropped.some((d) => d.k === 'nose')) {
+      const rr = headRatio(e) / headRatio(ref);
+      if (Math.abs(rr - 1) > 0.15) why.push(`Kopf sitzt ${Math.round(Math.abs(rr - 1) * 100)} % anders über den Schultern (Kamerahöhe oder Kopfhaltung anders)`);
+    }
+    if (dropped.length) why.push(droppedText(dropped, back));
+    if (keys.length > 2 && F.rms > 0.08 * shoulderWidth(ref))
+      why.push(`Punkte passen nach der Ausrichtung schlecht (Ø ${fmtNum((F.rms / shoulderWidth(ref)) * 100, 0)} % der Schulterbreite)`);
     if (why.length) {
       warnings.push(`<div class="w"><span><b>${esc(fmtDate(e.date))}:</b> ${why.join(' · ')}</span><button data-ed="${e.id}">Ausrichten</button></div>`);
     }
@@ -133,12 +153,14 @@ function showTransformText(o, ref, fr, rotate) {
     $('tx').textContent = `Referenzbild (${fmtDate(ref.date)}), automatisch unverändert.`;
     return;
   }
-  const { F } = matrixOf(o, ref, fr, rotate);
+  const { F, keys } = matrixOf(o, ref, fr, rotate);
+  const names = pointNames(isBackView(ref));
+  const used = [...new Set(keys.map(groupOf))].map((k) => names[k]);
   $('tx').textContent =
     `${fmtDate(o.date)} → ${fmtDate(ref.date)}: Skalierung ×${fmtNum(F.s, 3)} · Drehung ${fmtNum((F.th * 180) / Math.PI, 1)}° · ` +
     `Verschiebung ${fmtNum(F.tx, 0)} / ${fmtNum(F.ty, 0)} px · Restabweichung ${fmtNum(F.rms, 0)} px bei Rumpflänge ${fmtNum(fr.T, 0)} px` +
     (hasAdjustment(o) ? ' · mit Feinkorrektur' : '') +
-    '.';
+    ` · ausgerichtet über ${used.join(', ')}.`;
 }
 
 // ---------- Abspielen (Verlauf)
@@ -178,15 +200,25 @@ function savePng() {
 
 // ---------- Ereignisse
 
-export function initCompare() {
+/** Auswahl „Ausrichten nach“ (Namen je nach Ansicht: von hinten Nacken statt Kopf). */
+let shownChoice = null;
+function renderPointChoice(back) {
+  if (shownChoice === back) return;
+  shownChoice = back;
+  const names = pointNames(back);
   $('use').innerHTML =
     '<span class="hint">Ausrichten nach:</span>' +
-    [['nose', 'Kopf'], ['ls', 'Schultern'], ['navel', 'Bauchnabel'], ['lh', 'Hüfte']]
-      .map(([k, name]) => {
+    ['ls', 'lh', 'nose', 'navel']
+      .map((k) => {
         const K = KEYS.find((x) => x.k == k);
-        return `<label class="chk"><input type="checkbox" data-k="${k}" ${K.on ? 'checked' : ''}><span class="dot" style="background:${K.c}"></span>${name}</label>`;
+        return `<label class="chk"><input type="checkbox" data-k="${k}" ${K.on ? 'checked' : ''}><span class="dot" style="background:${K.c}"></span>${names[k]}</label>`;
       })
-      .join('');
+      .join('') +
+    '<span class="hint">Hüfte, Kopf und Bauchnabel zählen nur, wenn sie zu den Schultern passen.</span>';
+}
+
+export function initCompare() {
+  renderPointChoice(false);
   $('use').addEventListener('change', (e) => {
     const k = e.target.dataset.k;
     const group = k == 'ls' ? ['ls', 'rs'] : k == 'lh' ? ['lh', 'rh'] : [k];

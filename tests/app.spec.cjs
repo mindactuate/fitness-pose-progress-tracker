@@ -288,3 +288,85 @@ test.describe('Videos auf iOS (Laden erst nach einem Tipp)', () => {
     expect(shown).toBe(false);
   });
 });
+
+// Punkte aus echten Vergleichen (abgelesen aus Bildschirmfotos, je Paar: älteres Bild, Referenz).
+// Bei Rücken und „Most Muscular“ lag die erkannte Hüfte falsch (zu tief bzw. auf den Fäusten),
+// bei der Pose mit verschränkten Händen war sie brauchbar.
+const REAL_PAIRS = {
+  ruecken: [
+    { nose: [360, 935], ls: [330, 1031], rs: [575, 1020], lh: [445, 1446], rh: [488, 1441], navel: [460, 1285] },
+    { nose: [473, 824], ls: [377, 944], rs: [612, 935], lh: [481, 1294], rh: [533, 1320], navel: [502, 1167] },
+  ],
+  mostMuscular: [
+    { nose: [468, 991], ls: [278, 1100], rs: [633, 1096], lh: [380, 1448], rh: [540, 1441], navel: [443, 1342] },
+    { nose: [457, 1023], ls: [307, 1087], rs: [620, 1083], lh: [402, 1310], rh: [532, 1311], navel: [457, 1267] },
+  ],
+  haendeVorDemBauch: [
+    { nose: [433, 853], ls: [310, 1053], rs: [548, 1040], lh: [389, 1443], rh: [493, 1443], navel: [437, 1293] },
+    { nose: [478, 826], ls: [389, 983], rs: [580, 976], lh: [430, 1301], rh: [516, 1301], navel: [477, 1177] },
+  ],
+};
+
+test('Ausrichtung: Hüfte zählt nur, wenn sie zu den Schultern passt', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(async (pairs) => {
+    const { choosePoints } = await import(new URL('js/align.js', location.href).href);
+    const run = (a, b, extraA = {}, extraB = {}) => {
+      const { keys, dropped } = choosePoints({ pts: a, ...extraA }, { pts: b, ...extraB }, false);
+      return { keys, dropped: dropped.map((d) => `${d.k}:${d.why}`) };
+    };
+    const [ha, hb] = pairs.haendeVorDemBauch;
+    return {
+      ruecken: run(...pairs.ruecken),
+      mostMuscular: run(...pairs.mostMuscular),
+      haende: run(ha, hb),
+      verdeckt: run(ha, hb, { pv: { lh: 0.3, rh: 0.9 } }),
+      selbstGesetzt: run(ha, hb, { pv: { lh: 0.3, rh: 0.9 }, moved: { lh: true } }),
+    };
+  }, REAL_PAIRS);
+  expect(r.ruecken).toEqual({ keys: ['ls', 'rs'], dropped: ['lh:passt nicht'] });
+  expect(r.mostMuscular).toEqual({ keys: ['ls', 'rs'], dropped: ['lh:passt nicht'] });
+  expect(r.haende).toEqual({ keys: ['ls', 'rs', 'lh', 'rh'], dropped: [] });
+  expect(r.verdeckt.dropped).toEqual(['lh:verdeckt']);
+  expect(r.selbstGesetzt.keys).toContain('lh');
+});
+
+test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt Nacken statt Kopf', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Rücken 2', '#557799');
+  await page.locator('#date').fill('2025-12-08');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  await page.setInputFiles('#file', { name: 'b.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#995577') });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  await page.locator('#extraRows [data-xi="0"]').fill('Rücken 2');
+  await page.locator('#extraRows [data-xadd="0"]').click();
+  await page.locator('#date').fill('2025-12-14');
+  await saveSelection(page);
+
+  // Punkte aus dem echten Rückenvergleich einsetzen (auf die Bildgröße verkleinert)
+  await page.evaluate(async (pair) => {
+    const store = await import(new URL('js/store.js', location.href).href);
+    const list = store.state.entries.filter((e) => e.pose === 'Rücken 2').sort((a, b) => a.date.localeCompare(b.date));
+    list.forEach((e, i) => {
+      e.pts = Object.fromEntries(Object.entries(pair[i]).map(([k, [x, y]]) => [k, [x / 4, y / 4 - 150]]));
+    });
+    for (const e of list) await store.putEntry(e);
+    await store.reload();
+  }, REAL_PAIRS.ruecken);
+
+  await expect(page.locator('#warn')).toContainText('Hüfte passt nicht zu den Schultern, nicht benutzt');
+  await expect(page.locator('#tx')).toContainText('ausgerichtet über Schultern.');
+  await expect(page.locator('#use')).toContainText('Nacken');
+  await expect(page.locator('#use')).toContainText('unterer Rücken');
+
+  await page.locator('#openEd').click();
+  await expect(page.locator('#edWhy')).toBeVisible();
+  await expect(page.locator('#edWhy')).toContainText('Hüfte passt nicht zu den Schultern');
+  await expect(page.locator('#edHint')).toContainText('Rot: Nacken');
+
+  // Hüfte nicht mehr gewählt: kein Hinweis mehr
+  await page.locator('#use [data-k=lh]').uncheck();
+  await expect(page.locator('#warn')).not.toContainText('Hüfte');
+  await expect(page.locator('#edWhy')).toBeHidden();
+});
