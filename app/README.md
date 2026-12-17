@@ -23,15 +23,19 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
 3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
 4. **Vergleichen.** Es gibt vier Ansichten: Nebeneinander, Wischen, Überblenden und Verlauf (Daumenkino über alle Termine).
-   - Die Bilder werden über Körperpunkte aufeinander ausgerichtet, standardmäßig über **Schultern und Kniemitte**. Beide sind auch in Unterwäsche gut zu sehen, und weil die Knie weit von den Schultern entfernt liegen, wird die Größe genau.
-   - Weitere Punkte wählst du unter „Ausrichten nach“: Hüfte, Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken) und Bauchnabel (von hinten: unterer Rücken). Die Schultern sind der Anker; alle anderen Punkte zählen nur, wenn sie dazu passen. Von hinten oder wenn Arme und Hände davor sind, liegen erkannte Punkte oft daneben (etwa die Hüfte auf den Fäusten). Solche Punkte lässt die App weg und sagt es dir.
-   - Unter „Ausrichtung bearbeiten“ siehst du nur die gewählten Punkte und ziehst sie an die richtige Stelle; blasse Punkte zählen gerade nicht. Am besten eignen sich Knochen, die sich durch Training nicht verschieben: Schultern auf die knöcherne Schulterecke (nicht auf den Muskel), Kniemitte zwischen die Kniescheiben. Muskeln, Fett oder Brustwarzen als Bezugspunkt würden genau die Veränderung verstecken, die du sehen willst.
+   - Die Bilder werden über Punkte auf der Haut aufeinander ausgerichtet, die sich mit Training kaum verschieben:
+     - **Von vorne: Brustwarzen und Bauchnabel.** Die App findet sie selbst.
+     - **Von hinten: zwei Merkpunkte**, die du einmal auf zwei markante, einzeln stehende Leberflecke setzt (einen oben, einen unten am Rücken). In jedem weiteren Bild schlägt die App die Stelle vor; du tippst den Punkt zum Bestätigen an oder ziehst ihn zurecht.
+   - Fehlen diese Punkte (nicht gefunden, verdeckt, Merkpunkte noch nicht gesetzt), richtet die App nach den Schultern aus und sagt es dir. Sind die erkannten Schultern offensichtlich falsch (schmaler als die Hüfte), weist sie darauf hin.
+   - Weitere Punkte wählst du unter „Ausrichten nach“: Hüfte und Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken). Sie zählen nur, wenn sie zu den Ankern passen.
+   - Unter „Ausrichtung bearbeiten“ siehst du die Punkte und ziehst sie an die richtige Stelle; blasse Punkte zählen gerade nicht.
+   - Warum diese Punkte: An echten Progress-Bildern (je drei von vorne und hinten, jedes gegen jedes) lagen Leberflecke nach der Ausrichtung über Brustwarzen und Bauchnabel im Mittel 1,9 % der Schulterbreite auseinander (höchstens 2,4 %), über die erkannten Schultern 6–8 % (bis 15 %). Mehr geht kaum: Selbst eine Ausrichtung direkt an den Messpunkten ließ 1,2–1,8 % übrig, den Rest machen Haltung und Kameraperspektive. Von hinten scheiterte jede automatische Variante an mindestens einem Bild; zwei von Hand gesetzte Leberflecke passten dagegen in allen Paaren.
    - Der Bildausschnitt richtet sich nach der Rumpflänge der Referenz. Verschiebst du Punkte, bleibt er, wie er war.
    - Größe, Lage und Drehung kannst du zusätzlich von Hand korrigieren.
    - Stand die Kamera anders (näher, weiter weg, andere Höhe), weist die App darauf hin. Das kann keine Ausrichtung ausgleichen; die Vorlage bei „Jetzt aufnehmen“ hilft, gleich zu bleiben.
    - „Als PNG speichern“ teilt oder lädt das Vergleichsbild herunter.
 
-Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer erkennt sie die Pose im nächsten Video. Beim ersten Mal helfen nur grobe Regeln (schmale Schultern = Seite, kein Gesicht = Rücken, gebeugte Arme = angespannt), danach vergleicht sie mit deinen eigenen Bildern (den letzten 12 pro Pose). Am meisten helfen Bilder aus verschiedenen Sessions, also mit etwas anderem Licht, anderer Kleidung oder leicht anderem Abstand.
+Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer erkennt sie die Pose im nächsten Video. Beim ersten Mal helfen nur grobe Regeln (schmale Schultern = Seite, von hinten = Rücken, gebeugte Arme = angespannt), danach vergleicht sie mit deinen eigenen Bildern (den letzten 12 pro Pose). Am meisten helfen Bilder aus verschiedenen Sessions, also mit etwas anderem Licht, anderer Kleidung oder leicht anderem Abstand.
 
 **Tipps für gute Ergebnisse**
 - Immer gleicher Ort, gleiches Licht, gleicher Abstand. Die Vorlage hilft dabei.
@@ -87,6 +91,7 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `store.js` | IndexedDB, Posenliste, Bild- und Vorschaubild-Cache, Sicherung und Wiederherstellung |
 | `zip.js` | ZIP schreiben (ohne Kompression) und lesen (auch mit Deflate) für die Sicherung |
 | `detect.js` | MediaPipe-Anbindung (Grafikkarte oder CPU), Pose-Fingerabdruck, Abstände, Regeln, Schärfe, Punkte-Ausrichtung |
+| `skin.js` | Brustwarzen und Bauchnabel im Bild finden, Merkpunkte auf Leberflecke einrasten |
 | `video.js` | Video öffnen (inkl. iOS-/WebM-Sonderfälle), Abtasten beim Abspielen, Springen, Bildrate, Metadaten |
 | `frames.js` | Einzelbild aus dem Video holen, schärfstes Nachbarbild suchen |
 | `scan.js` | Video abtasten → gehaltene Abschnitte → Vorschläge pro Pose; Fotos |
@@ -95,7 +100,7 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `camera.js` | Aufnahme mit Vorlage, Live-Prüfung, Selbstauslöser, MediaRecorder |
 | `align.js` | Ähnlichkeitstransformation über die Körperpunkte, Zeichnen der Vergleichsbilder |
 | `compare.js` | Vergleichsansicht: Termine, Modi, Regler, Warnungen, PNG-Export |
-| `editor.js` | Feinkorrektur der Ausrichtung mit Vorschau |
+| `editor.js` | Punkte verschieben, Merkpunkte setzen und vorschlagen, Feinkorrektur mit Vorschau |
 | `upgrade.js` | Ergänzt bei älteren gespeicherten Bildern einmalig neue Ausrichtungspunkte |
 | `data.js` | Posen umbenennen, löschen, anlegen; Sicherung |
 
@@ -114,10 +119,13 @@ Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander
    Ohne gespeicherte Bilder greifen Regeln, und die Vorschläge sind immer „Bitte prüfen“.
 5. **Bestes Bild.** Um den gewählten Zeitpunkt werden ±2 Videobilder in voller Auflösung gelesen, mit der echten Bildrate des Videos (aus der MP4-Datei oder beim Abspielen gemessen). Das schärfste (Laplace-Varianz) wird als JPEG mit 1440 px Breite gespeichert, dazu ein Vorschaubild mit 240 px.
 6. **Ausrichtung.** Jedes Bild wird nach der Methode der kleinsten Quadrate auf die Referenz abgebildet (Skalierung, Verschiebung, optional Drehung), dazu kommt die Feinkorrektur. Der Körper wird dabei nicht verzerrt.
-   - Zuerst nur über die Schultern. Dann prüft die App für jeden weiteren gewählten Punkt, wie weit er von der Stelle entfernt liegt, an der die Schultern ihn erwarten lassen. Erlaubt sind 12 % seines Abstands zur Schultermitte, mindestens 0,18 Schulterbreiten; selbst gesetzte Punkte bekommen doppelt so viel. Weiter weg oder bei einer Sichtbarkeit unter 0,5 laut MediaPipe bleibt der Punkt weg. Die Grenze stammt aus echten Vergleichen: Hüfte auf den Fäusten 0,27, Hüfte von hinten 0,21, brauchbare Hüfte 0,12 Schulterbreiten.
-   - Kniemitte: Mitte zwischen beiden Knien, damit eine breitere oder schmalere Fußstellung nichts verschiebt. Halsgrube: knapp über der Schultermitte Richtung Mund geschätzt (MediaPipe kennt sie nicht direkt).
-   - Rückenansicht (kein Gesicht erkannt oder „Rücken“ im Posennamen): Der rote Punkt sitzt am Nacken, zwischen Schulter- und Ohrenmitte.
-   - Ältere Bilder (vor Kniemitte und Halsgrube) bekommen die neuen Punkte beim nächsten Start einmalig aus dem gespeicherten Bild, lokal auf dem Gerät. Schultern, Hüfte und selbst gesetzte Punkte bleiben unverändert.
+   - Anker: von vorne Brustwarzen und Bauchnabel, von hinten die Merkpunkte, sofern beide Bilder sie haben (gefunden oder selbst gesetzt, mindestens zwei Punkte). Sonst die Schultern.
+   - Seiten: In jedem Paar (Schultern, Hüfte, Brustwarzen) zählt der Punkt weiter links im Bild als erster. MediaPipe vertauscht von hinten manchmal links und rechts; sonst käme ein gespiegeltes oder auf dem Kopf stehendes Bild heraus.
+   - Weitere gewählte Punkte prüft die App gegen die Anker: Erlaubt sind 12 % ihres Abstands zur Mitte der Anker, mindestens 0,18 Schulterbreiten; selbst gesetzte Punkte bekommen doppelt so viel. Weiter weg oder bei einer Sichtbarkeit unter 0,5 bleibt der Punkt weg. Die Grenze stammt aus echten Vergleichen: Hüfte auf den Fäusten 0,27, Hüfte von hinten 0,21, brauchbare Hüfte 0,12 Schulterbreiten.
+   - Brustwarzen (`skin.js`): Rumpfausschnitt so verkleinert, dass die Schultern 200 px breit sind, in Lab umgerechnet; gesucht werden rötlich-dunkle Flecken (a* − 0,89·L) mit einer Differenz zweier Weichzeichnungen (σ = 0,028 und 0,084 Schulterbreiten), je eine links und rechts der Mitte, 0,12–0,6 Schulterbreiten unter der Schulterlinie. Sie zählen, wenn beide kräftig genug sind (Kontrast ab 12; gemessen: Brustwarzen 13–15, bestes Fehlsignal auf einem Rücken 10), 0,45–0,9 Schulterbreiten auseinanderliegen und etwa auf einer Höhe sind. Bauchnabel: dunkelster kleiner Fleck auf der Mittellinie, 0,9–1,6 Brustwarzenabstände tiefer. Dauer etwa 0,1 s pro Bild.
+   - Merkpunkte: Der Vorschlag kommt aus einem Bild derselben Pose, in dem du sie schon gesetzt hast, umgerechnet über die aktuelle Ausrichtung, und rastet auf den dunkelsten kleinen Fleck im Umkreis von 0,05 Schulterbreiten ein. Liegen zwei Leberflecke dicht beieinander, kann er den falschen nehmen; deshalb zählt er erst nach deiner Bestätigung.
+   - Ansicht: von vorne nur, wenn MediaPipe das Gesicht sieht und die linke Schulter rechts im Bild liegt; sonst von hinten. „Rücken“ oder „hinten“ im Posennamen gilt immer als Rückenansicht. Der rote Punkt sitzt dann am Nacken, zwischen Schulter- und Ohrenmitte, sonst an der Halsgrube.
+   - Ältere Bilder bekommen neue Punkte beim nächsten Start einmalig aus dem gespeicherten Bild, lokal auf dem Gerät. Schultern, Hüfte und selbst gesetzte Punkte bleiben unverändert.
    - Hinweise: Person über 12 % größer oder kleiner im Bild (Kamera näher oder weiter weg), mittlere Restabweichung über 8 % der Schulterbreite.
 
 Die Schwellen stehen kommentiert oben in `js/scan.js`.
@@ -136,9 +144,10 @@ IndexedDB-Datenbank `koerper-verlauf` (Name aus der Zeit, als die App „Körper
   img:   { buf, type },  // JPEG, 1440 px breit
   thumb: { buf, type },  // JPEG, 240 px breit (fehlt bei alten Einträgen und wird nachträglich erzeugt)
   W, H,                  // Bildgröße
-  pts,                   // Ausrichtungspunkte in Pixeln: ls, rs, kn (Kniemitte), lh, rh, nose (Halsgrube bzw. Nacken), navel → [x, y]
-  ptsV,                  // Stand der Punkte (2 = mit Kniemitte und Halsgrube); ältere werden beim Start ergänzt
-  pv,                    // Sichtbarkeit dieser Punkte laut MediaPipe, 0–1 (fehlt bei alten Einträgen)
+  pts,                   // Ausrichtungspunkte in Pixeln: ls, rs, lh, rh, nose (Halsgrube bzw. Nacken), navel,
+                         // nl, nr (Brustwarzen), m1, m2 (Merkpunkte am Rücken) → [x, y]; kn (Kniemitte) aus Stand 2 wird nicht mehr benutzt
+  ptsV,                  // Stand der Punkte (3 = mit Brustwarzen und gefundenem Bauchnabel); ältere werden beim Start ergänzt
+  pv,                    // Sichtbarkeit bzw. Fundsicherheit dieser Punkte, 0–1 (fehlt bei alten Einträgen)
   moved,                 // im Editor selbst gesetzte Punkte, z. B. { lh: true }
   frameT,                // Rumpflänge vor dem ersten Verschieben; hält den Bildausschnitt fest
   view,                  // 'front' oder 'back' (fehlt bei alten Einträgen)

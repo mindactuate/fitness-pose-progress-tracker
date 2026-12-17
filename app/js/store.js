@@ -6,10 +6,11 @@
 //   img   {buf: ArrayBuffer, type}   JPEG, höchstens 1440 px breit
 //   thumb {buf: ArrayBuffer, type}   JPEG-Vorschau, 240 px breit (fehlt bei alten Einträgen)
 //   W, H  Bildgröße
-//   pts   Körperpunkte in Pixeln {ls, rs, kn, lh, rh, nose, navel}: [x, y]; kn = Kniemitte,
-//         nose = Halsgrube bzw. Nacken (Name aus alten Zeiten)
+//   pts   Punkte in Pixeln {ls, rs, lh, rh, nose, navel, nl, nr, m1, m2}: [x, y];
+//         nose = Halsgrube bzw. Nacken (Name aus alten Zeiten), nl/nr = Brustwarzen (von vorne),
+//         m1/m2 = Merkpunkte am Rücken (von dir gesetzt); kn (Kniemitte) aus Stand 2 wird nicht mehr benutzt
 //   ptsV  Stand der Punkte (siehe upgrade.js)
-//   pv    Sichtbarkeit dieser Punkte laut MediaPipe {nose, …}: 0–1 (fehlt bei alten Einträgen)
+//   pv    Sichtbarkeit bzw. Fundsicherheit dieser Punkte {nose, nl, …}: 0–1 (fehlt bei alten Einträgen)
 //   moved Punkte, die du im Editor selbst gesetzt hast {lh: true, …}
 //   frameT Rumpflänge vor dem ersten Verschieben (hält den Ausschnitt fest)
 //   view  'front' | 'back' (Gesicht sichtbar oder nicht; fehlt bei alten Einträgen)

@@ -311,7 +311,7 @@ test('Ausrichtung: Hüfte zählt nur, wenn sie zu den Schultern passt', async ({
   await openApp(page);
   const r = await page.evaluate(async (pairs) => {
     const { choosePoints, KEYS } = await import(new URL('js/align.js', location.href).href);
-    // Für die Hüft-Fälle: Schultern und Hüfte gewählt (Standard ist Schultern und Kniemitte)
+    // Für die Hüft-Fälle: Schultern und Hüfte gewählt (nur diese)
     for (const K of KEYS) K.on = ['ls', 'rs', 'lh', 'rh'].includes(K.k);
     const run = (a, b, extraA = {}, extraB = {}) => {
       const { keys, dropped } = choosePoints({ pts: a, ...extraA }, { pts: b, ...extraB }, false);
@@ -325,27 +325,94 @@ test('Ausrichtung: Hüfte zählt nur, wenn sie zu den Schultern passt', async ({
       verdeckt: run(ha, hb, { pv: { lh: 0.3, rh: 0.9 } }),
       selbstGesetzt: run(ha, hb, { pv: { lh: 0.3, rh: 0.9 }, moved: { lh: true } }),
     };
-    // Kniemitte (Standard): passt sie, zählt sie; weit entfernte Punkte haben mehr Spielraum
-    for (const K of KEYS) K.on = ['ls', 'rs', 'kn'].includes(K.k);
-    const knB = [477, 1700], knA = [419.6, 1945.2]; // knA liegt genau dort, wo die Schultern es erwarten lassen
-    const withKnee = (dy) => run({ ...ha, kn: [knA[0], knA[1] + dy] }, { ...hb, kn: knB });
-    return {
-      ...out,
-      knieGenau: withKnee(0),
-      knieEtwasDaneben: withKnee(60), // 0,25 Schulterbreiten: bei den Knien noch in Ordnung
-      knieWeitDaneben: withKnee(120), // 0,5 Schulterbreiten: zu viel
-      knieFehlt: run(ha, { ...hb, kn: knB }),
-    };
+    return out;
   }, REAL_PAIRS);
   expect(r.ruecken).toEqual({ keys: ['ls', 'rs'], dropped: ['lh:passt nicht'] });
   expect(r.mostMuscular).toEqual({ keys: ['ls', 'rs'], dropped: ['lh:passt nicht'] });
   expect(r.haende).toEqual({ keys: ['ls', 'rs', 'lh', 'rh'], dropped: [] });
   expect(r.verdeckt.dropped).toEqual(['lh:verdeckt']);
   expect(r.selbstGesetzt.keys).toContain('lh');
-  expect(r.knieGenau).toEqual({ keys: ['ls', 'rs', 'kn'], dropped: [] });
-  expect(r.knieEtwasDaneben.keys).toContain('kn');
-  expect(r.knieWeitDaneben.dropped).toEqual(['kn:passt nicht']);
-  expect(r.knieFehlt).toEqual({ keys: ['ls', 'rs'], dropped: [] });
+});
+
+test('Ausrichtung: Haut-Anker haben Vorrang, Schultern springen ein, Seiten werden geordnet', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(async (pairs) => {
+    const { choosePoints, matrixOf, frameOf } = await import(new URL('js/align.js', location.href).href);
+    const [a, b] = pairs.haendeVorDemBauch;
+    const shift = (P, dx, dy, f = 1) => Object.fromEntries(Object.entries(P).map(([k, [x, y]]) => [k, [x * f + dx, y * f + dy]]));
+    const front = (P) => ({ ...P, nl: [P.ls[0] + 60, P.ls[1] + 120], nr: [P.rs[0] - 60, P.rs[1] + 120] });
+    const run = (e, ref) => {
+      const { keys, anchor, dropped } = choosePoints(e, ref, false);
+      return { keys, anchor, dropped: dropped.map((d) => `${d.k}:${d.why}`) };
+    };
+    const ref = { pts: front(b) };
+    const e = { pts: shift(front(b), 40, -30, 1.1) };
+    const back = (P, extra = {}) => ({ pose: 'Rücken', pts: { ...P, m1: [P.ls[0] + 90, P.ls[1] + 80], m2: [P.rs[0] - 40, P.lh[1] - 40] }, moved: { m1: true, m2: true }, ...extra });
+    const swapped = { pts: { ...e.pts, ls: e.pts.rs, rs: e.pts.ls } };
+    const m = matrixOf({ pts: { ...swapped.pts } }, { pts: b }, frameOf({ pts: b }), true).F;
+    return {
+      vorne: run(e, ref),
+      brustwarzenNichtGefunden: run({ ...e, pv: { nl: 0, nr: 0 } }, ref),
+      ohneBauchnabelFund: run({ ...e, pv: { navel: 0 } }, ref),
+      ruecken: run(back(a), back(b)),
+      merkpunkteUnbestaetigt: run(back(a, { moved: { m1: true }, pv: { m2: 0 } }), back(b)),
+      rueckenOhneMerkpunkte: run({ pose: 'Rücken', pts: a }, { pose: 'Rücken', pts: b }),
+      schulternFalsch: run({ pose: 'Rücken', pts: { ...a, ls: [430, 1050], rs: [445, 1060] } }, { pose: 'Rücken', pts: b }),
+      vertauscht: { s: m.s, deg: (m.th * 180) / Math.PI },
+    };
+  }, REAL_PAIRS);
+  expect(r.vorne).toEqual({ keys: ['nl', 'nr', 'navel'], anchor: 'Haut', dropped: [] });
+  expect(r.brustwarzenNichtGefunden.anchor).toBe('Schultern');
+  expect(r.brustwarzenNichtGefunden.dropped).toContain('nl:verdeckt');
+  expect(r.ohneBauchnabelFund).toEqual({ keys: ['nl', 'nr'], anchor: 'Haut', dropped: ['navel:verdeckt'] });
+  expect(r.ruecken).toEqual({ keys: ['m1', 'm2'], anchor: 'Haut', dropped: [] });
+  expect(r.merkpunkteUnbestaetigt.anchor).toBe('Schultern');
+  expect(r.merkpunkteUnbestaetigt.dropped).toEqual(['m1:verdeckt']);
+  expect(r.rueckenOhneMerkpunkte).toEqual({ keys: ['ls', 'rs'], anchor: 'Schultern', dropped: [] });
+  expect(r.schulternFalsch.dropped).toEqual(['ls:unplausibel']);
+  // Vertauschte Schultern: kein gespiegeltes, kein auf dem Kopf stehendes Bild
+  expect(r.vertauscht.s).toBeGreaterThan(0.5);
+  expect(Math.abs(r.vertauscht.deg)).toBeLessThan(10);
+});
+
+test('Brustwarzen und Bauchnabel werden im Bild gefunden', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(async () => {
+    const { findChestPoints } = await import(new URL('js/skin.js', location.href).href);
+    // Hautfarbener Rumpf mit zwei rötlich-dunklen Warzenhöfen und einem dunklen Nabel
+    const c = document.createElement('canvas');
+    c.width = 1000;
+    c.height = 1600;
+    const x = c.getContext('2d');
+    x.fillStyle = '#7a8a99';
+    x.fillRect(0, 0, 1000, 1600);
+    x.fillStyle = '#e8c4a8';
+    x.fillRect(250, 350, 500, 1000);
+    const spot = (cx, cy, r, col) => {
+      x.fillStyle = col;
+      x.beginPath();
+      x.arc(cx, cy, r, 0, 7);
+      x.fill();
+    };
+    spot(380, 520, 14, '#b06a6a');
+    spot(630, 520, 14, '#b06a6a');
+    spot(505, 900, 8, '#5a3a30');
+    const pts = { ls: [310, 400], rs: [700, 400] };
+    const found = findChestPoints(c, pts);
+    const empty = document.createElement('canvas');
+    empty.width = 1000;
+    empty.height = 1600;
+    const y = empty.getContext('2d');
+    y.fillStyle = '#e8c4a8';
+    y.fillRect(0, 0, 1000, 1600);
+    return { found, empty: findChestPoints(empty, pts).pv };
+  });
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  expect(r.found.pv).toEqual({ nl: 1, nr: 1, navel: 1 });
+  expect(near(r.found.pts.nl, [380, 520])).toBeLessThan(6);
+  expect(near(r.found.pts.nr, [630, 520])).toBeLessThan(6);
+  expect(near(r.found.pts.navel, [505, 900])).toBeLessThan(6);
+  expect(r.empty).toEqual({ nl: 0, nr: 0, navel: 0 });
 });
 
 test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt Nacken statt Kopf', async ({ page }) => {
@@ -376,7 +443,9 @@ test('Vergleich und Editor zeigen, welche Punkte nicht zählen; Rücken heißt N
   await expect(page.locator('#warn')).toContainText('Hüfte passt nicht zu den Schultern, nicht benutzt');
   await expect(page.locator('#tx')).toContainText('ausgerichtet über Schultern.');
   await expect(page.locator('#use')).toContainText('Nacken');
-  await expect(page.locator('#use')).toContainText('unterer Rücken');
+  await expect(page.locator('#use')).toContainText('Merkpunkte');
+  await expect(page.locator('#use')).not.toContainText('Brustwarzen');
+  await expect(page.locator('#warn')).toContainText('genauer wird es mit zwei Merkpunkten');
 
   await page.locator('#openEd').click();
   await expect(page.locator('#edWhy')).toBeVisible();
@@ -438,15 +507,65 @@ test('Punkte im Editor verschieben ändert den Bildausschnitt nicht', async ({ p
   expect(after.T).toBeCloseTo(before.T, 5);
 });
 
-test('ältere Bilder bekommen beim Start einmalig die neuen Punkte (Kniemitte)', async ({ page }) => {
+test('Rücken: Merkpunkte setzen, im anderen Bild vorschlagen und bestätigen', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Rücken 3', '#557799');
+  await page.locator('#date').fill('2025-12-08');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  await page.setInputFiles('#file', { name: 'b.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#995577') });
+  await expect(page.locator('#st')).toHaveText('Foto geladen.');
+  await page.locator('#extraRows [data-xi="0"]').fill('Rücken 3');
+  await page.locator('#extraRows [data-xadd="0"]').click();
+  await page.locator('#date').fill('2025-12-14');
+  await saveSelection(page);
+  await expect(page.locator('#tx')).toContainText('ausgerichtet über Schultern.');
+
+  const entries = () =>
+    page.evaluate(async () => {
+      const store = await import(new URL('js/store.js', location.href).href);
+      return store.state.entries.filter((e) => e.pose === 'Rücken 3').sort((a, b) => a.date.localeCompare(b.date));
+    });
+  /** Punkt k des Bildes im Editor antippen */
+  const tap = async (e, k) => {
+    let box = await page.locator('#ed').boundingBox();
+    // Punkt in die Mitte des Fensters scrollen (der Editor kann höher sein als das Fenster)
+    await page.evaluate((y) => window.scrollBy(0, y - innerHeight / 2), box.y + e.pts[k][1] * (box.width / e.W));
+    box = await page.locator('#ed').boundingBox();
+    const sc = box.width / e.W;
+    await page.mouse.click(box.x + e.pts[k][0] * sc, box.y + e.pts[k][1] * sc);
+  };
+
+  // Älteres Bild: Merkpunkte setzen (grob in der Mitte) und durch Antippen bestätigen
+  await page.locator('#openEd').click();
+  await expect(page.locator('#edMarks')).toBeVisible();
+  await page.locator('#edMarks').click();
+  await expect(page.locator('#edMarks')).toBeHidden();
+  await expect(page.locator('#edHint')).toContainText('Türkis: Merkpunkte');
+  let [old] = await entries();
+  await tap(old, 'm1');
+  await expect.poll(async () => (await entries())[0].moved).toEqual({ m1: true });
+  await tap(old, 'm2');
+  await expect.poll(async () => (await entries())[0].moved).toEqual({ m1: true, m2: true });
+
+  // Referenz: Vorschlag erscheint von selbst, zählt aber erst nach dem Bestätigen
+  await page.locator('#edSel').selectOption({ index: 1 });
+  await expect.poll(async () => !!(await entries())[1].pts.m1).toBe(true);
+  await expect(page.locator('#warn')).toContainText('Merkpunkte noch nicht bestätigt');
+  const ref = (await entries())[1];
+  await tap(ref, 'm1');
+  await tap(ref, 'm2');
+  await expect(page.locator('#tx')).toContainText('ausgerichtet über Merkpunkte.');
+});
+
+test('ältere Bilder bekommen beim Start einmalig den neuen Stand der Punkte', async ({ page }) => {
   await openApp(page);
   await addPhotoAsNewPose(page, 'Alt', '#557799');
   await saveSelection(page);
-  // Eintrag auf den alten Stand zurücksetzen: ohne Kniemitte und ohne Versionsnummer
+  // Eintrag auf den alten Stand zurücksetzen: ohne Versionsnummer
   await page.evaluate(async () => {
     const store = await import(new URL('js/store.js', location.href).href);
     const e = store.state.entries.find((x) => x.pose === 'Alt');
-    delete e.pts.kn;
     delete e.ptsV;
     delete e.pv;
     await store.putEntry(e);
@@ -457,8 +576,7 @@ test('ältere Bilder bekommen beim Start einmalig die neuen Punkte (Kniemitte)',
     const store = await import(new URL('js/store.js', location.href).href);
     return store.state.entries.find((x) => x.pose === 'Alt');
   });
-  expect(e.ptsV).toBe(2);
-  expect(e.pts.kn).toHaveLength(2);
-  // Testbild ohne Person: Kniemitte nur grob gesetzt, zählt erst nach dem Verschieben
-  expect(e.pv.kn).toBe(0);
+  expect(e.ptsV).toBe(3);
+  // Testbild ohne Person: keine Brustwarzen erfunden
+  expect(e.pts.nl).toBeUndefined();
 });
