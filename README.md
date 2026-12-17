@@ -20,10 +20,11 @@ Web-App, die lokal im Browser läuft: Sie extrahiert Fitness-Posen aus Progress-
 
     npm ci
     npx playwright install chromium
-    npm test
+    npm test             # testet app/
+    npm run test:site    # baut _site/ und testet genau das, was deployed wird
 
 ## Deployment
 
-Jeder Push bzw. Merge auf `main` führt zuerst den Smoke-Test aus und veröffentlicht danach `app/` auf GitHub Pages. Pull Requests werden nur getestet.
+Jeder Push bzw. Merge auf `main` baut `_site/` (Inhalt von `app/` ohne README), testet diesen Build und veröffentlicht genau ihn auf GitHub Pages. Pull Requests werden nur gebaut und getestet.
 
 Einmalige Einrichtung: **Settings → Pages → Build and deployment → Source: „GitHub Actions“**.
