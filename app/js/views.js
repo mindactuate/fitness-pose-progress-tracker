@@ -6,9 +6,10 @@ const VIEWS = ['add', 'cmp', 'data'];
 const onShow = new Map();
 let current = 'add';
 
-/** Funktion, die beim Einblenden einer Ansicht läuft. */
+/** Funktion, die beim Einblenden einer Ansicht läuft (mehrere je Ansicht möglich). */
 export function whenShown(view, fn) {
-  onShow.set(view, fn);
+  if (!onShow.has(view)) onShow.set(view, []);
+  onShow.get(view).push(fn);
 }
 
 export const isShown = (view) => current === view;
@@ -17,7 +18,7 @@ export function show(view) {
   current = view;
   document.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === view));
   for (const v of VIEWS) $('v-' + v).hidden = v !== view;
-  onShow.get(view)?.();
+  for (const fn of onShow.get(view) || []) fn();
 }
 
 export function initViews() {

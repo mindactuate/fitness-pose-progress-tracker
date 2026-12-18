@@ -21,6 +21,7 @@ import { initCamera, closeCamera } from './camera.js';
 import { initCompare } from './compare.js';
 import { initEditor } from './editor.js';
 import { initData } from './data.js';
+import { initNerd } from './nerd.js';
 
 initViews();
 initReview();
@@ -28,6 +29,7 @@ initCamera();
 initCompare();
 initEditor();
 initData();
+initNerd();
 
 // iOS lädt Videos nur nach einem Tipp: das Video-Element beim ersten Tipp freischalten
 for (const type of ['touchend', 'click']) document.addEventListener(type, unlockVideo, { capture: true, passive: true });

@@ -5,6 +5,7 @@
 //   23/24 Hüfte · 25/26 Knie · 27/28 Knöchel
 
 import { mid, makeCanvas } from './util.js';
+import { stats } from './stats.js';
 
 const LIB = '../mp/tasks-vision-1.4.0/';
 const MODEL = new URL('../mp/pose_landmarker_full.task', import.meta.url).href;
@@ -21,6 +22,8 @@ export const isReady = () => !!landmarker;
  * Gibt false zurück, wenn nichts davon klappt (App geht dann ohne Erkennung).
  */
 export async function initPose() {
+  const t0 = performance.now();
+  const info = (stats.init = { loadMs: null, gpuMs: null, cpuMs: null, gpuError: null, cpuError: null, chosen: null });
   try {
     const { FilesetResolver, PoseLandmarker } = await import(LIB + 'vision_bundle.mjs');
     const [files, model] = await Promise.all([
@@ -39,30 +42,38 @@ export async function initPose() {
         minPosePresenceConfidence: 0.4,
         minTrackingConfidence: 0.4,
       });
+    info.loadMs = performance.now() - t0;
     let best = null;
     try {
       const gpu = await create('GPU');
-      best = { pl: gpu, ms: benchmark(gpu), name: 'GPU' };
-    } catch {}
-    if (!best || best.ms > 25) {
+      best = { pl: gpu, ms: (info.gpuMs = benchmark(gpu)), name: 'GPU' };
+    } catch (err) {
+      info.gpuError = String(err?.message || err).slice(0, 120);
+    }
+    if (!best || best.ms > GPU_FAST_MS) {
       try {
         const cpu = await create('CPU');
-        const ms = benchmark(cpu);
+        const ms = (info.cpuMs = benchmark(cpu));
         if (!best || ms < best.ms) {
           best?.pl.close();
           best = { pl: cpu, ms, name: 'CPU' };
         } else cpu.close();
-      } catch {}
+      } catch (err) {
+        info.cpuError = String(err?.message || err).slice(0, 120);
+      }
     }
     if (!best) return false;
     landmarker = best.pl;
-    backend = best.name;
+    backend = info.chosen = best.name;
     return true;
   } catch (err) {
     console.warn('Posenerkennung nicht verfügbar:', err);
     return false;
   }
 }
+
+/** Ist die Grafikkarte so schnell, wird die CPU gar nicht erst gemessen (ms je Bild). */
+export const GPU_FAST_MS = 25;
 
 /** Mittlere Dauer einer Erkennung in ms (nach einem Aufwärmlauf). */
 function benchmark(pl) {
@@ -79,7 +90,11 @@ function benchmark(pl) {
 /** Körperpunkte in einem Bild, Video oder Canvas; null, wenn keine Person erkannt wurde. Synchron. */
 export function detectNow(src) {
   if (!landmarker) return null;
-  return landmarker.detect(src).landmarks?.[0] || null;
+  const t = performance.now();
+  const lm = landmarker.detect(src).landmarks?.[0] || null;
+  stats.detections.n++;
+  stats.detections.ms += performance.now() - t;
+  return lm;
 }
 
 /** Wie detectNow, als Promise (Fehler landen im catch des Aufrufers). */
@@ -199,13 +214,26 @@ export function ruleGuess(lm) {
 }
 
 /** Kopf und Füße im Bild? Für die Live-Prüfung bei der Aufnahme. */
-export function missingBodyParts(lm) {
-  const visible = (i) => (lm[i].visibility ?? 1) > 0.5;
-  const inside = (i) => lm[i].x > 0.01 && lm[i].x < 0.99 && lm[i].y > 0.01 && lm[i].y < 0.99;
-  const missing = [];
-  if (!(visible(0) && inside(0))) missing.push('Kopf');
-  if (!((visible(27) && inside(27)) || (visible(28) && inside(28)))) missing.push('Füße');
-  return missing;
+/** Körperteile von oben nach unten, mit den MediaPipe-Punkten, von denen einer zu sehen sein muss. */
+export const BODY_PARTS = [
+  ['Kopf', [0, 7, 8]],
+  ['Schultern', [11, 12]],
+  ['Hüfte', [23, 24]],
+  ['Knie', [25, 26]],
+  ['Füße', [27, 28]],
+];
+
+/** Welche Körperteile im Bild zu sehen sind (Namen aus BODY_PARTS, von oben nach unten). */
+export function partsInFrame(lm) {
+  const ok = (i) => (lm[i].visibility ?? 1) > 0.5 && lm[i].x > 0.01 && lm[i].x < 0.99 && lm[i].y > 0.01 && lm[i].y < 0.99;
+  return BODY_PARTS.filter(([, ids]) => ids.some(ok)).map(([name]) => name);
+}
+
+/** Rumpflänge (Schulter- bis Hüftmitte) relativ zur Bildhöhe: wie groß die Person im Bild ist. */
+export function torsoInFrame(lm, W, H) {
+  const p = (i) => [lm[i].x * W, lm[i].y * H];
+  const sm = mid(p(11), p(12)), hm = mid(p(23), p(24));
+  return Math.hypot(hm[0] - sm[0], hm[1] - sm[1]) / H;
 }
 
 // ---------- Schärfe

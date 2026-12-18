@@ -738,6 +738,45 @@ test('Auswahl „Ausrichten nach“ bleibt je Pose gespeichert, auch nach dem Ne
   await expect(page.locator('#use [data-k=navel]')).toBeChecked();
 });
 
+test('Aufnahme: Ausschnitt wird mit der Vorlage verglichen, nicht fest Kopf bis Füße', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(async () => {
+    const { fitMessage } = await import(new URL('js/camera.js', location.href).href);
+    // Person von Kopf (y 0,1) bis unter die Knie; Füße (27/28) außerhalb des Bildes
+    const y = { 0: 0.1, 7: 0.1, 8: 0.1, 11: 0.25, 12: 0.25, 23: 0.55, 24: 0.55, 25: 0.8, 26: 0.8, 27: 1.05, 28: 1.05 };
+    const lm = (dy = 0, f = 1) => Array.from({ length: 33 }, (_, i) => ({ x: 0.5 + (i % 2 ? 0.05 : -0.05), y: 0.5 + ((y[i] ?? 0.5) - 0.5) * f + dy, visibility: 0.9 }));
+    const tpl = { parts: ['Kopf', 'Schultern', 'Hüfte', 'Knie'], torso: 300, scale: 1 };
+    return {
+      wieVorlage: fitMessage(lm(), tpl, { torso: 300, scale: 1 }),
+      zuNah: fitMessage(lm(), tpl, { torso: 360, scale: 1 }),
+      zuWeit: fitMessage(lm(), tpl, { torso: 240, scale: 1 }),
+      knieFehlen: fitMessage(lm(0.3), tpl, { torso: 300, scale: 1 }),
+      ohneVorlage: fitMessage(lm(), null, null),
+      ohneVorlageKopfFehlt: fitMessage(lm(-0.2), null, null),
+    };
+  });
+  expect(r.wieVorlage).toEqual({ ok: true, text: '✓ Ausschnitt wie in der Vorlage (Kopf bis Knie)' });
+  expect(r.zuNah.ok).toBe(false);
+  expect(r.zuNah.text).toContain('weiter weg');
+  expect(r.zuWeit.text).toContain('näher ran');
+  expect(r.knieFehlen.ok).toBe(false);
+  expect(r.knieFehlen.text).toMatch(/^Knie nicht im Bild/);
+  expect(r.ohneVorlage).toEqual({ ok: true, text: '✓ Im Bild: Kopf bis Knie' });
+  expect(r.ohneVorlageKopfFehlt.ok).toBe(false);
+  expect(r.ohneVorlageKopfFehlt.text).toMatch(/^Kopf nicht im Bild/);
+});
+
+test('Technische Details zeigen, worauf die Erkennung rechnet', async ({ page }) => {
+  await openApp(page);
+  await page.locator('[data-v=data]').click();
+  await expect(page.locator('#nerdBody')).toBeHidden();
+  await page.locator('#nerd summary').click();
+  await expect(page.locator('#nerdBody')).toContainText('Rechnet auf');
+  await expect(page.locator('#nerdBody')).toContainText(/Grafikkarte \(GPU\)|Prozessor \(CPU\)/);
+  await expect(page.locator('#nerdBody')).toContainText('in dieser Sitzung noch keiner');
+  await expect(page.locator('#nerdBody')).toContainText('0 Bilder in');
+});
+
 test('Rücken: Merkpunkte setzen, im anderen Bild vorschlagen und bestätigen', async ({ page }) => {
   await openApp(page);
   await addPhotoAsNewPose(page, 'Rücken 3', '#557799');

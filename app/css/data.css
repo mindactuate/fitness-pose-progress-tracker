@@ -6,3 +6,14 @@
 .ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--bg); border-radius: 10px; padding: 8px 10px; }
 .ask span { flex: 1 1 100%; }
 .drop.restore { min-height: 44px; padding: 0 14px; border-style: solid; border-width: 1px; border-radius: 10px; }
+
+/* Technische Details */
+#nerd summary { cursor: pointer; font-weight: 700; font-size: 18px; padding: 4px 0; }
+#nerdBody h3 { font-size: 15px; margin: 14px 0 4px; }
+#nerdBody dl { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+#nerdBody dt { color: var(--mute); }
+#nerdBody dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  #nerdBody dl { grid-template-columns: 1fr; gap: 0; }
+  #nerdBody dd { margin-bottom: 6px; }
+}

@@ -9,7 +9,10 @@
 
 import { $, status, isoDay, drawScaled, makeCanvas, prefersReducedMotion } from './util.js';
 import { detectNow, descriptor, distance, distanceToExamples, ruleGuess, sharpness, isReady } from './detect.js';
-import { video, seek, openVideo, releaseVideo, readVideoMeta, placeVideo, slowSeeking, playThrough, startLoading } from './video.js';
+import {
+  video, seek, openVideo, releaseVideo, readVideoMeta, placeVideo, slowSeeking, playThrough, startLoading, frameRate, frameRateSource,
+} from './video.js';
+import { stats } from './stats.js';
 import { state, examplesOf } from './store.js';
 import { session, resetSession, pickOf } from './session.js';
 import { candidateFrom, captureFrame } from './frames.js';
@@ -100,6 +103,7 @@ const STEPS = ['Video öffnen', 'Posen suchen', 'Beste Bilder holen'];
 const showStep = (i) => status(`Schritt ${i} von 3: ${STEPS[i - 1]} …`);
 
 async function scanVideo(file) {
+  const tStart = performance.now();
   session.scanning = true;
   $('scan').hidden = false;
   $('scanUnblock').hidden = true;
@@ -152,7 +156,9 @@ async function scanVideo(file) {
   }
 
   showStep(2);
+  const tSample = performance.now();
   const samples = await sampleVideo(duration);
+  const sampleSec = (performance.now() - tSample) / 1000;
   const held = findHeldPoses(samples);
   const plan = suggestionsPerPose(samples, held);
   const extras = unmatchedHeldPoses(held, plan);
@@ -160,6 +166,23 @@ async function scanVideo(file) {
   await captureSuggestions(plan, extras, duration);
 
   const found = [...session.picks.values()].filter((x) => x.cands.length).length;
+  stats.scan = {
+    sizeMB: file.size / 1e6,
+    duration,
+    width: video.videoWidth,
+    height: video.videoHeight,
+    fps: frameRate(),
+    fpsSource: frameRateSource(),
+    samples: samples.length,
+    withPerson: samples.filter((s) => s.lm).length,
+    step: samples.step,
+    playedTo: samples.playedTo,
+    sampleSec,
+    totalSec: (performance.now() - tStart) / 1000,
+    held: held.length,
+    posesFound: found,
+    extras: session.extras.length,
+  };
   showProgress(1, `${held.length} gehaltene Posen erkannt · Vorschläge für ${found} gespeicherte Pose${
     found == 1 ? '' : 'n'
   } · ${session.extras.length} weitere`);
@@ -205,6 +228,8 @@ async function sampleVideo(duration) {
 
   const start = 0.05;
   const reached = await playThrough(start, step, take);
+  samples.step = step;
+  samples.playedTo = reached || 0; // bis hier per Abspielen, danach per Springen
   for (let t = reached ? reached + step : start; t < duration; t += step) {
     await seek(t);
     take(t);

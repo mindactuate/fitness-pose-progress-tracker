@@ -1,10 +1,11 @@
 // Aufnahme in der App: Kamera-Vorschau mit halbtransparenter Vorlage (letztes Bild einer Pose),
-// Live-Prüfung, ob der ganze Körper im Bild ist, Selbstauslöser mit Signalton.
+// Live-Prüfung des Ausschnitts (dieselben Körperteile und dieselbe Größe wie in der Vorlage),
+// Selbstauslöser mit Signalton.
 // Die fertige Aufnahme läuft durch denselben Scan wie ein geladenes Video.
 
 import { $, status, esc, isoDay } from './util.js';
-import { state, entriesOf, lastEntryOf, imageUrl } from './store.js';
-import { detect, isReady, missingBodyParts } from './detect.js';
+import { state, entriesOf, lastEntryOf, imageUrl, loadImage } from './store.js';
+import { detect, isReady, partsInFrame, torsoInFrame, BODY_PARTS } from './detect.js';
 import { releaseVideo } from './video.js';
 import { session } from './session.js';
 import { handleFile } from './scan.js';
@@ -51,6 +52,55 @@ function updateTemplate() {
   $('ghost').hidden = $('ghostL').hidden = !e;
   if (e) $('ghost').src = imageUrl(e);
   $('ghost').style.opacity = $('ghostA').value / 100;
+  analyseTemplate(e);
+}
+
+/**
+ * Ausschnitt der Vorlage: welche Körperteile zu sehen sind und wie groß die Person ist.
+ * {id, parts, torso (Rumpflänge in Pixeln), W, H} oder null (keine Vorlage, keine Person erkannt).
+ */
+let template = null;
+async function analyseTemplate(e) {
+  if (!e) return void (template = null);
+  if (template?.id === e.id) return;
+  template = { id: e.id, parts: null };
+  const im = await loadImage(e);
+  if (!im || template?.id !== e.id || !isReady()) return;
+  let lm = null;
+  try {
+    lm = await detect(im);
+  } catch {}
+  if (template?.id !== e.id) return;
+  const W = im.naturalWidth, H = im.naturalHeight;
+  template = lm ? { id: e.id, parts: partsInFrame(lm), torso: torsoInFrame(lm, W, H) * H, W, H } : { id: e.id, parts: null };
+}
+
+/** Bei object-fit: contain dargestellte Größe eines Bildes von w×h Pixeln auf der Bühne (Faktor). */
+function shownScale(w, h) {
+  const r = $('stage').getBoundingClientRect();
+  return Math.min(r.width / w, r.height / h) || 1;
+}
+
+/** Bereich der sichtbaren Körperteile in Worten, z. B. „Kopf bis Knie“. */
+const range = (parts) => (parts.length > 1 ? `${parts[0]} bis ${parts.at(-1)}` : parts[0] || 'nichts');
+
+/** Ausschnitt prüfen: {ok, text}. Mit Vorlage: dieselben Körperteile, ähnliche Größe. Ohne: mindestens Kopf bis Hüfte. */
+export function fitMessage(lm, tpl, live) {
+  const have = partsInFrame(lm);
+  if (tpl?.parts) {
+    const missing = tpl.parts.filter((p) => !have.includes(p));
+    if (missing.length) return { ok: false, text: `${missing.join(', ')} nicht im Bild (in der Vorlage zu sehen): weiter zurück oder Handy anders stellen` };
+    if (live && tpl.torso) {
+      const size = (live.torso * live.scale) / (tpl.torso * tpl.scale);
+      if (size > 1.1) return { ok: false, text: `Du bist ${Math.round((size - 1) * 100)} % größer als in der Vorlage: etwas weiter weg` };
+      if (size < 1 / 1.1) return { ok: false, text: `Du bist ${Math.round((1 - size) * 100)} % kleiner als in der Vorlage: etwas näher ran` };
+    }
+    return { ok: true, text: `✓ Ausschnitt wie in der Vorlage (${range(tpl.parts)})` };
+  }
+  const need = BODY_PARTS.slice(0, 3).map(([n]) => n); // Kopf, Schultern, Hüfte
+  const missing = need.filter((p) => !have.includes(p));
+  if (missing.length) return { ok: false, text: `${missing.join(', ')} nicht im Bild: weiter zurück oder Handy anders stellen` };
+  return { ok: true, text: `✓ Im Bild: ${range(have)}` };
 }
 
 function layoutStage() {
@@ -127,7 +177,7 @@ export function closeCamera() {
   wakeLock = null;
 }
 
-/** Prüft zweimal pro Sekunde, ob Kopf und Füße zu sehen sind (nur vor der Aufnahme). */
+/** Prüft zweimal pro Sekunde den Ausschnitt (nur vor der Aufnahme). */
 async function checkFit() {
   clearTimeout(fitTimer);
   fitTimer = null;
@@ -140,13 +190,11 @@ async function checkFit() {
     if ($('camS').hidden) return;
     const el = $('camFit');
     el.hidden = false;
-    const missing = lm ? missingBodyParts(lm) : null;
-    el.className = missing && !missing.length ? 'ok' : '';
-    el.textContent = !lm
-      ? 'Keine Person erkannt'
-      : missing.length
-        ? `${missing.join(' und ')} nicht im Bild: weiter zurück oder Handy anders stellen`
-        : '✓ Ganzer Körper im Bild';
+    const W = cam.videoWidth, H = cam.videoHeight;
+    const tpl = !$('ghost').hidden && template?.parts ? { ...template, scale: shownScale(template.W, template.H) } : null;
+    const msg = lm ? fitMessage(lm, tpl, { torso: torsoInFrame(lm, W, H) * H, scale: shownScale(W, H) }) : null;
+    el.className = msg?.ok ? 'ok' : '';
+    el.textContent = msg ? msg.text : 'Keine Person erkannt';
   }
   fitTimer = setTimeout(checkFit, FIT_CHECK_MS);
 }
