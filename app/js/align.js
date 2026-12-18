@@ -108,10 +108,18 @@ export function ordered(P) {
   return Q;
 }
 
-/** Sind die Schultern offensichtlich falsch erkannt (schmaler als die Hüfte)? */
+/**
+ * Sind die Schulterpunkte vermutlich falsch erkannt? Die Punkte sind Gelenke, nicht die
+ * Körperbreite: Die Hüftgelenke sitzen im Becken und liegen bei jeder Figur deutlich enger
+ * beieinander als die Schultergelenke. In echten Bildern (vorne und hinten) lagen die
+ * Schulterpunkte 1,7- bis 2,3-mal so weit auseinander wie die Hüftpunkte; im einzigen falsch
+ * erkannten Bild (beide Schultern auf der Wirbelsäule) nur 0,24-mal. Die Grenze 0,6 lässt nach
+ * beiden Seiten viel Luft.
+ */
+export const SHOULDER_HIP_MIN = 0.6;
 export function shouldersImplausible(P) {
   if (!P.ls || !P.rs || !P.lh || !P.rh) return false;
-  return dist(P.ls, P.rs) < 0.9 * dist(P.lh, P.rh);
+  return dist(P.ls, P.rs) < SHOULDER_HIP_MIN * dist(P.lh, P.rh);
 }
 
 /** Punkt sichtbar bzw. gefunden: selbst gesetzt oder laut Erkennung sicher genug. */

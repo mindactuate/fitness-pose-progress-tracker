@@ -143,7 +143,7 @@ export function droppedText(dropped, back, anchor = 'Schultern') {
   return dropped
     .map((d) =>
       d.why === 'unplausibel'
-        ? 'Schultern vermutlich falsch erkannt (schmaler als die Hüfte), bitte im Editor setzen'
+        ? 'Schulterpunkte vermutlich falsch erkannt (sie liegen enger beieinander als die Hüftgelenke), bitte im Editor setzen'
         : d.k === 'm1' && d.why === 'verdeckt'
           ? 'Merkpunkte noch nicht bestätigt (im Editor antippen oder verschieben)'
           : `${names[d.k]} ${d.why === 'verdeckt' ? (d.k === 'nl' || d.k === 'navel' ? 'nicht gefunden' : 'verdeckt') : 'passt nicht ' + to}, nicht benutzt`,

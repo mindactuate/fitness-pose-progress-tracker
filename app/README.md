@@ -8,7 +8,7 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
 
 1. **Aufnehmen.** Tippe auf „Jetzt aufnehmen“ und stelle das Handy fest auf.
    - Dein letztes Bild liegt halbtransparent als Vorlage über der Kamera. Stell dich so hin, dass du dich damit deckst.
-   - Unten im Bild steht „✓ Ganzer Körper im Bild“, sobald Kopf und Füße drin sind.
+   - Unten im Bild prüft die App den Ausschnitt: Sie erkennt in der Vorlage, welche Körperteile zu sehen sind (Kopf, Schultern, Hüfte, Knie, Füße), und verlangt dieselben. Endet die Vorlage an den Knien, müssen also keine Füße ins Bild. Außerdem vergleicht sie, wie groß du im Bild bist, und sagt „etwas näher ran“ oder „etwas weiter weg“, wenn es mehr als 10 % abweicht. Passt beides, steht dort „✓ Ausschnitt wie in der Vorlage“. Ohne Vorlage reicht Kopf bis Hüfte.
    - Mit dem Selbstauslöser (5 oder 10 s) hast du Zeit, dich hinzustellen.
    - Halte jede Pose etwa 3 Sekunden.
 
@@ -28,7 +28,7 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    - Die Bilder werden über Punkte auf der Haut aufeinander ausgerichtet, die sich mit Training kaum verschieben:
      - **Von vorne: Brustwarzen und Bauchnabel.** Die App findet sie selbst.
      - **Von hinten: zwei Merkpunkte**, die du einmal auf zwei markante, einzeln stehende Leberflecke setzt (einen oben, einen unten am Rücken). In jedem weiteren Bild schlägt die App die Stelle vor; du tippst den Punkt zum Bestätigen an oder ziehst ihn zurecht.
-   - Fehlen diese Punkte (nicht gefunden, verdeckt, Merkpunkte noch nicht gesetzt), richtet die App nach den Schultern aus und sagt es dir. Sind die erkannten Schultern offensichtlich falsch (schmaler als die Hüfte), weist sie darauf hin.
+   - Fehlen diese Punkte (nicht gefunden, verdeckt, Merkpunkte noch nicht gesetzt), richtet die App nach den Schultern aus und sagt es dir. Liegen die erkannten Schulterpunkte enger beieinander als die Hüftpunkte, sind sie mit großer Wahrscheinlichkeit falsch erkannt (etwa beide auf der Wirbelsäule), und die App weist darauf hin. Das hat nichts mit der Figur zu tun: Die Punkte sind Gelenke, nicht die Körperbreite, und die Hüftgelenke sitzen im Becken, bei jeder Figur deutlich enger als die Schultergelenke. Gemeldet wird erst unter dem 0,6-Fachen; in echten Bildern lagen die Schulterpunkte 1,7- bis 2,3-mal so weit auseinander, im einzigen Fehlerfall 0,24-mal.
    - Weitere Punkte wählst du unter „Ausrichtung bearbeiten“ bei „Ausrichten nach“: Hüfte und Halsgrube (die Mulde oben am Brustbein; von hinten: Nacken). Sie zählen nur, wenn sie zu den Ankern passen. Die Auswahl gilt je Pose und bleibt gespeichert, auch in der Sicherung.
    - Unter „Ausrichtung bearbeiten“ siehst du die Punkte und ziehst sie an die richtige Stelle; blasse Punkte zählen gerade nicht. „Punkte zurücksetzen“ erkennt alle Punkte des Bildes neu, wie beim Speichern; selbst gesetzte Punkte und Merkpunkte fallen dabei weg.
    - Die roten Hilfslinien liegen auf Höhe der Punkte, nach denen gerade ausgerichtet wird.
@@ -38,11 +38,15 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    - Stand die Kamera anders (näher, weiter weg, andere Höhe), weist die App darauf hin. Das kann keine Ausrichtung ausgleichen; die Vorlage bei „Jetzt aufnehmen“ hilft, gleich zu bleiben.
    - „Als PNG speichern“ teilt oder lädt das Vergleichsbild herunter.
 
-Die App lernt mit: Je mehr Bilder einer Pose gespeichert sind, desto sicherer erkennt sie die Pose im nächsten Video. Beim ersten Mal helfen nur grobe Regeln (schmale Schultern = Seite, von hinten = Rücken, gebeugte Arme = angespannt), danach vergleicht sie mit deinen eigenen Bildern (den letzten 12 pro Pose). Am meisten helfen Bilder aus verschiedenen Sessions, also mit etwas anderem Licht, anderer Kleidung oder leicht anderem Abstand.
+**Die App lernt mit.** Je mehr Bilder einer Pose gespeichert sind, desto sicherer ordnet sie die Pose im nächsten Video zu. Dafür musst du nichts tun:
+- Zu jedem gespeicherten Bild merkt sie sich einen „Fingerabdruck“ der Haltung: die Lage von Nase, Schultern, Ellbogen, Handgelenken, Hüfte und Knien relativ zur Rumpfmitte, gemessen in Rumpflängen, dazu, ob das Gesicht zu sehen ist. Größe im Bild, Abstand zur Kamera, Licht und Kleidung spielen dabei keine Rolle, nur die Haltung.
+- Im neuen Video sucht sie gehaltene Abschnitte und vergleicht deren Fingerabdruck mit den letzten 12 gespeicherten Bildern jeder Pose. Die Pose mit dem ähnlichsten Bild gewinnt (nächster Nachbar). Ist der Abstand sehr klein, wählt sie das Bild gleich aus („✓ sicher“), sonst fragt sie nach („Bitte prüfen“).
+- Mehr Bilder helfen, weil du eine Pose nie exakt gleich hältst: Mit jedem Termin kennt sie mehr Varianten (Arme etwas höher, Körper etwas gedreht).
+- Beim allerersten Video gibt es noch keine Bilder. Dann helfen nur grobe Regeln: schmale Schultern = Seite, von hinten = Rücken, gebeugte oder erhobene Arme = angespannt.
 
 **Tipps für gute Ergebnisse**
 - Immer gleicher Ort, gleiches Licht, gleicher Abstand. Die Vorlage hilft dabei.
-- Ganzer Körper im Bild, Handy auf Hüfthöhe und gerade.
+- Immer derselbe Ausschnitt (z. B. Kopf bis Knie), Handy auf Hüfthöhe und gerade.
 - Zwischen zwei Posen kurz bewegen, damit die App die Abschnitte trennen kann.
 
 **Daten sichern.** Die Bilder liegen in der Datenbank des Browsers (IndexedDB). Safari auf iOS kann sie bei Platzmangel oder nach längerer Nichtbenutzung löschen. Speichere deshalb unter „Posen & Daten“ ab und zu eine Sicherung. Sie ist eine ZIP-Datei, in der deine Bilder als normale JPEG-Dateien liegen.
@@ -104,6 +108,8 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `align.js` | Ähnlichkeitstransformation über die Körperpunkte, Zeichnen der Vergleichsbilder |
 | `compare.js` | Vergleichsansicht: Termine, Modi, Regler, Warnungen, PNG-Export |
 | `zoom.js` | Synchroner Zoom im Vergleichsbild: Doppeltippen, Ziehen, zwei Finger, Mausrad |
+| `stats.js` | Messwerte für die technischen Details (nur im Arbeitsspeicher) |
+| `nerd.js` | „Technische Details“ unter „Posen & Daten“ |
 | `editor.js` | Punkte verschieben, Merkpunkte setzen und vorschlagen, Feinkorrektur mit Vorschau |
 | `upgrade.js` | Ergänzt bei älteren gespeicherten Bildern einmalig neue Ausrichtungspunkte |
 | `data.js` | Posen umbenennen, löschen, anlegen; Sicherung |
@@ -112,7 +118,7 @@ Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander
 
 ## Wie die Erkennung funktioniert
 
-1. **Abtasten.** Das Video läuft stumm im Schnelldurchlauf (bis 4-fach), und 2,5 bis 4 Bilder pro Sekunde Video werden in 480 px Breite ausgewertet. Die Geschwindigkeit passt sich an, damit die Erkennung mitkommt. MediaPipe (PoseLandmarker) liefert pro Bild 33 Körperpunkte. Beim Start misst die App, ob die Grafikkarte oder die CPU schneller ist, und nimmt die schnellere.
+1. **Abtasten.** Das Video läuft stumm im Schnelldurchlauf (bis 4-fach), und 2,5 bis 4 Bilder pro Sekunde Video werden in 480 px Breite ausgewertet. Die Geschwindigkeit passt sich an, damit die Erkennung mitkommt. MediaPipe (PoseLandmarker) liefert pro Bild 33 Körperpunkte. Beim Start misst die App, ob die Grafikkarte oder die CPU schneller ist, und nimmt die schnellere. Was sie gewählt und gemessen hat, steht unter „Posen & Daten“ → „Technische Details“, zusammen mit Daten zum letzten Scan (Auflösung, Bildrate und woher sie stammt, Zahl der abgetasteten Bilder, Dauer) und zum Speicher.
 2. **Fingerabdruck.** Aus 11 Punkten (Nase, Schultern, Ellbogen, Handgelenke, Hüften, Knie) wird ein Vektor relativ zur Rumpfmitte gebildet, gemessen in Rumpflängen und gewichtet mit der Sichtbarkeit der Punkte, dazu ein Wert für „Gesicht sichtbar“. Damit spielen Abstand zur Kamera und Position im Bild keine Rolle.
 3. **Gehaltene Abschnitte.** Ändert sich der Fingerabdruck von Bild zu Bild um weniger als `STILL = 0.08`, und das für mindestens 4 Bilder (etwa 1 s), gilt die Pose als gehalten. Ähnliche Abschnitte, die nah beieinander liegen, werden zusammengelegt.
 4. **Zuordnung.** Der mittlere Fingerabdruck jedes Abschnitts wird mit den letzten 12 gespeicherten Bildern jeder Pose verglichen. Fehlen passende Abschnitte, kommen einzelne ruhige Bilder dazu (mit geglättetem Fingerabdruck). Weil die Erkennung von Bild zu Bild leicht schwankt, gelten Abstände, die sich um weniger als 0.03 unterscheiden, als gleich. Dann gewinnt der längere, danach der frühere Abschnitt. So liefert dasselbe Video bei jedem Scan dieselben Vorschläge.

@@ -24,7 +24,10 @@ export function startLoading() {
 /** Bilder pro Sekunde des geöffneten Videos (aus der Datei oder beim Abspielen gemessen) */
 let fps = 30;
 let fpsKnown = false;
+let fpsSource = 'angenommen';
 export const frameRate = () => fps;
+/** Woher die Bildrate stammt: 'aus der Datei', 'beim Abspielen gemessen' oder 'angenommen' */
+export const frameRateSource = () => fpsSource;
 
 const COMMON_RATES = [15, 24, 25, 30, 48, 50, 60, 90, 120, 240];
 
@@ -34,6 +37,7 @@ function setFrameRate(r, known = true) {
   const near = COMMON_RATES.find((c) => Math.abs(c - r) / c < 0.03);
   fps = near || r;
   fpsKnown = known;
+  fpsSource = known ? 'aus der Datei' : 'beim Abspielen gemessen';
 }
 
 /**
@@ -115,6 +119,7 @@ export function unlockVideo() {
 export async function openVideo(file, { onWait, onStalled, meta = null } = {}) {
   fps = 30;
   fpsKnown = false;
+  fpsSource = 'angenommen';
   meta = meta || (await readVideoMeta(file));
   if (meta.fps) setFrameRate(meta.fps);
 
