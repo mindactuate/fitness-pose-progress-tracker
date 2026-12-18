@@ -198,7 +198,14 @@
 
 <!-- Vollbild-Vergleich: alle Termine in einer Zeile, hochkant um 90° gedreht -->
 <div id="fs" hidden role="dialog" aria-modal="true" aria-label="Vergleich im Vollbild">
-  <div id="fsStage"><canvas id="fsOut" class="view"></canvas><p id="fsHint"></p><button id="fsClose" aria-label="Vollbild schließen">✕</button></div>
+  <div id="fsStage">
+    <canvas id="fsOut" class="view"></canvas>
+    <p id="fsTitle" aria-live="polite"></p>
+    <button id="fsPrev" class="fsnav" aria-label="Vorige Pose">‹</button>
+    <button id="fsNext" class="fsnav" aria-label="Nächste Pose">›</button>
+    <p id="fsHint"></p>
+    <button id="fsClose" aria-label="Vollbild schließen">✕</button>
+  </div>
 </div>
 
 <!-- Das Video-Element für Scan und Bildauswahl; wird je nach Schritt umgehängt -->

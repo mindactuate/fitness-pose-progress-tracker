@@ -264,7 +264,12 @@ function fitFullscreen() {
   const W = innerWidth, H = innerHeight;
   fs.rot = H > W;
   $('fs').classList.toggle('rot', fs.rot);
-  $('fsHint').textContent = fs.rot ? 'Handy quer halten (Oberseite nach links) · doppelt tippen vergrößert' : 'Doppelt tippen vergrößert · ✕ schließt';
+  const more = fsPoses().length > 1;
+  $('fsHint').textContent = fs.rot
+    ? `Handy quer halten (Oberseite nach links) · ${more ? 'wischen wechselt die Pose · ' : ''}doppelt tippen vergrößert`
+    : matchMedia('(pointer: coarse)').matches
+      ? `${more ? 'Wischen wechselt die Pose · ' : ''}doppelt tippen vergrößert`
+      : `${more ? '← → wechselt die Pose · ' : ''}Doppelklick vergrößert · Esc schließt`;
   const sw = fs.rot ? H : W, sh = fs.rot ? W : H, st = $('fsStage');
   st.style.width = sw + 'px';
   st.style.height = sh + 'px';
@@ -275,11 +280,55 @@ function fitFullscreen() {
   cv.style.height = Math.floor(cv.height * k) + 'px';
 }
 
+/** Posen mit Bildern, in der Reihenfolge der Reiter. */
+const fsPoses = () => state.poses.filter((p) => entriesOf(p).length);
+
+/** Titel und Pfeile im Vollbild zur aktuellen Pose. */
+function fsNavUi() {
+  const list = fsPoses(), i = list.indexOf(cmp.pose);
+  $('fsTitle').innerHTML = list.length > 1 ? `${esc(cmp.pose)}<small>${i + 1} / ${list.length}</small>` : esc(cmp.pose);
+  $('fsPrev').disabled = i <= 0;
+  $('fsNext').disabled = i < 0 || i >= list.length - 1;
+}
+
+/** Im Vollbild zur vorigen (-1) oder nächsten (+1) Pose wechseln; am Ende bleibt es stehen. */
+function fsStep(dir) {
+  const list = fsPoses(), i = list.indexOf(cmp.pose), p = list[i + dir];
+  if (!p) return;
+  cmp.pose = p;
+  stopPlay();
+  zoom.reset();
+  fs.zoom.reset();
+  $('edS').hidden = true;
+  renderCompare();
+  fsNavUi();
+  fitFullscreen();
+}
+
+/** Waagerecht wischen (nicht vergrößert) wechselt die Pose. Hochkant ist die Bühne gedreht:
+ *  dann zählt die Bewegung entlang der Bildschirmhöhe. */
+function attachSwipe(cv) {
+  let start = null;
+  cv.addEventListener('pointerdown', (e) => {
+    start = e.isPrimary && fs.zoom.state.mag <= 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  });
+  cv.addEventListener('pointercancel', () => (start = null));
+  cv.addEventListener('pointerup', (e) => {
+    if (!start || fs.zoom.state.mag > 1) return (start = null);
+    const sx = e.clientX - start.x, sy = e.clientY - start.y;
+    const [along, across] = fs.rot ? [sy, -sx] : [sx, sy];
+    const fast = performance.now() - start.t < 800;
+    start = null;
+    if (fast && Math.abs(along) > 50 && Math.abs(along) > 1.5 * Math.abs(across)) fsStep(along < 0 ? 1 : -1);
+  });
+}
+
 function openFullscreen() {
   fs.open = true;
   fs.zoom.reset();
   $('fs').hidden = false;
   document.documentElement.style.overflow = 'hidden';
+  fsNavUi();
   fitFullscreen();
   scheduleDraw();
 }
@@ -296,7 +345,16 @@ export function initCompare() {
   fs.zoom = attachZoom($('fsOut'), () => fs.view, scheduleDraw, { rotated: () => fs.rot, scroll: false });
   $('fsOpen').addEventListener('click', openFullscreen);
   $('fsClose').addEventListener('click', closeFullscreen);
-  document.addEventListener('keydown', (e) => e.key === 'Escape' && closeFullscreen());
+  $('fsPrev').addEventListener('click', () => fsStep(-1));
+  $('fsNext').addEventListener('click', () => fsStep(1));
+  attachSwipe($('fsOut'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeFullscreen();
+    else if (fs.open && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      fsStep(e.key === 'ArrowRight' ? 1 : -1);
+    }
+  });
   addEventListener('resize', () => fs.open && fitFullscreen());
   renderPointChoice(false);
   zoom = attachZoom($('out'), () => lastView, scheduleDraw);

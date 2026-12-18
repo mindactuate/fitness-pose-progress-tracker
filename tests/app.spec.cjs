@@ -917,6 +917,56 @@ test('Vollbild: alle Termine in einer Zeile, hochkant gedreht, Zoom und Schließ
   await expect(page.locator('#fs')).toBeHidden();
 });
 
+test('Vollbild: Pose wechseln mit Pfeiltasten, Knöpfen und Wischen', async ({ page }, info) => {
+  await openApp(page);
+  for (const [name, color] of [['Pose A', '#557799'], ['Pose B', '#995577'], ['Pose C', '#779955']]) {
+    await page.locator('[data-v=add]').click();
+    await addPhotoAsNewPose(page, name, color);
+    await saveSelection(page);
+  }
+  await page.locator('#poseTabs button', { hasText: 'Pose A' }).click();
+  await page.locator('#fsOpen').click();
+  const title = page.locator('#fsTitle');
+  await expect(title).toHaveText('Pose A1 / 3');
+  await expect(page.locator('#fsPrev')).toBeDisabled();
+  await expect(page.locator('#fsHint')).toContainText(info.project.name === 'mobile' ? 'wischen wechselt die Pose' : '← → wechselt die Pose');
+
+  // Tastatur; am Ende bleibt es stehen
+  await page.keyboard.press('ArrowRight');
+  await expect(title).toHaveText('Pose B2 / 3');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(title).toHaveText('Pose A1 / 3');
+
+  // Knöpfe
+  await page.locator('#fsNext').click();
+  await page.locator('#fsNext').click();
+  await expect(title).toHaveText('Pose C3 / 3');
+  await expect(page.locator('#fsNext')).toBeDisabled();
+  await expect(page.locator('#fsOut')).toHaveAttribute('data-zoom', '1.00');
+
+  // Wischen zur vorigen Pose: quer zum Bild nach rechts; hochkant ist die Bühne gedreht, dann nach unten
+  const mobile = info.project.name === 'mobile';
+  const b = await page.locator('#fsOut').boundingBox();
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  const [dx, dy] = mobile ? [0, 120] : [160, 0];
+  await page.mouse.move(cx - dx / 2, cy - dy / 2);
+  await page.mouse.down();
+  await page.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(title).toHaveText('Pose B2 / 3');
+  // kleine Bewegung wechselt nicht
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 20, cy + 20, { steps: 2 });
+  await page.mouse.up();
+  await expect(title).toHaveText('Pose B2 / 3');
+
+  // nach dem Schließen ist die gewechselte Pose ausgewählt
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#poseTabs button.on')).toContainText('Pose B');
+});
+
 test('Auswahl „Ausrichten nach“ bleibt je Pose gespeichert, auch nach dem Neuladen', async ({ page }) => {
   await openApp(page);
   await addPhotoAsNewPose(page, 'Arme vorne', '#557799');
