@@ -18,10 +18,12 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
    Alternativ lädst du über „Progress-Video wählen“ ein Video oder Foto aus der Galerie. Auf Android geht es auch direkt aus der Galerie: Video teilen → Pose Progress (wenn die App installiert ist).
 
    Der Scan läuft in drei Schritten, die oben in der Statuszeile stehen: „Video öffnen“, „Posen suchen“, „Beste Bilder holen“. Manche Browser auf dem iPhone (Safari, Brave) laden ein Video erst nach einem Tipp. Dann erscheint der Knopf „Video laden“, und nach dem Tipp darauf läuft der Scan von allein weiter.
-2. **Prüfen.** Nach dem Scan zeigt die App pro Pose ihre Vorschläge.
+2. **Prüfen.** Nach dem Scan zeigt die App jede Pose in einer Zeile: links das letzte gespeicherte Bild, daneben Name und Status, darunter die Vorschläge (Zeitpunkt im Video und Übereinstimmung).
    - „✓ sicher“: schon ausgewählt.
-   - „Bitte prüfen“: Tippe auf das passende Bild.
-   - „Nicht gefunden“: Mit „Selbst wählen“ suchst du das Bild im Video: seitlich über das Video wischen (ganze Breite = 6 s), am Regler ziehen oder mit ±1 Bild bzw. ±1 s.
+   - „Bitte prüfen“ (gelb markiert): Tippe auf das passende Bild.
+   - „Nicht gefunden“: eine kurze Zeile ohne Vorschläge.
+   - „Im Video suchen“ (bei jeder Pose) öffnet das Video: seitlich über das Video wischen (ganze Breite = 6 s), am Regler ziehen oder mit ±1 Bild bzw. ±1 s.
+   - „Nicht speichern“ lässt eine Pose diesmal weg; nochmal tippen nimmt wieder den ersten Vorschlag.
 
    Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
 3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
@@ -60,9 +62,9 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
 
 Die App ist für aktuelle Versionen von Chrome, Edge, Safari und Firefox gedacht, auf dem Handy wie am Rechner. Automatisch getestet wird sie in Chromium, am Desktop und in der Ansicht eines Pixel 7.
 
-- **Aufnahme:** Die App nimmt MP4, wenn der Browser es aufnehmen kann (Safari, neuere Chrome-Versionen), sonst WebM. Sie bittet um ein Schlüsselbild pro Sekunde (`videoKeyFrameIntervalDuration`, Chrome). Ohne das setzt Chrome nur alle paar Sekunden eins (im Test alle 5 s), und jeder Sprung bei „Selbst wählen“ muss bis dahin alle Bilder dekodieren; auf dem Handy kam beim Ziehen dann gar kein Bild mehr. Außerdem läuft beim Spulen immer nur ein Sprung, danach geht es direkt zur zuletzt gewählten Stelle.
+- **Aufnahme:** Die App nimmt MP4, wenn der Browser es aufnehmen kann (Safari, neuere Chrome-Versionen), sonst WebM. Sie bittet um ein Schlüsselbild pro Sekunde (`videoKeyFrameIntervalDuration`, Chrome). Ohne das setzt Chrome nur alle paar Sekunden eins (im Test alle 5 s), und jeder Sprung bei „Im Video suchen“ muss bis dahin alle Bilder dekodieren; auf dem Handy kam beim Ziehen dann gar kein Bild mehr. Außerdem läuft beim Spulen immer nur ein Sprung, danach geht es direkt zur zuletzt gewählten Stelle.
 - **PNG speichern:** Auf Touch-Geräten öffnet sich das Teilen-Menü, sonst wird die Datei heruntergeladen.
-- **Posenerkennung:** MediaPipe 1.4 braucht WebAssembly mit SIMD, also mindestens Safari 16.4 (iOS 16.4), Chrome 91 oder Firefox 89. Auf älteren Geräten startet die App ohne Erkennung, und die Bilder lassen sich über „Selbst wählen“ von Hand übernehmen.
+- **Posenerkennung:** MediaPipe 1.4 braucht WebAssembly mit SIMD, also mindestens Safari 16.4 (iOS 16.4), Chrome 91 oder Firefox 89. Auf älteren Geräten startet die App ohne Erkennung, und die Bilder lassen sich über „Im Video suchen“ von Hand übernehmen.
 - **Teilen an die App:** nur auf Android mit installierter App (Web Share Target). iOS bietet das für Web-Apps nicht an.
 - **Scan:** Die App spielt das Video stumm im Schnelldurchlauf ab und wertet dabei Bilder aus (`requestVideoFrameCallback`). Ältere Browser ohne diese Funktion springen Bild für Bild durchs Video. Das geht auch, ist aber vor allem auf iOS langsamer.
 
