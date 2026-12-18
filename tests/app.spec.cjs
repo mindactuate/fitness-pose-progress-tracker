@@ -13,8 +13,18 @@ test('lädt ohne Fehler, ohne fremde Dateien und mit eigenen Schriften', async (
   expect(fonts['Inter']).toBe('loaded');
   expect(fonts['Inter Tight']).toBe('loaded');
   // Stylesheets greifen (z. B. falscher MIME-Typ würde sie stillschweigend verwerfen)
-  expect(await page.$eval('nav', (n) => getComputedStyle(n).position)).toBe('sticky');
   expect(await page.$eval('#v-add .card', (c) => getComputedStyle(c).borderRadius)).toBe('14px');
+  // Navigation: oben normal im Fluss (Safari auf iOS 26 zeichnete sie festgeheftet manchmal nicht),
+  // beim Weiterscrollen festgeheftet am oberen Rand
+  expect(await page.$eval('nav', (n) => getComputedStyle(n).position)).toBe('relative');
+  await page.evaluate(() => {
+    document.body.style.minHeight = '300vh';
+    scrollTo(0, document.querySelector('nav').offsetTop + 400);
+  });
+  await expect.poll(() => page.$eval('nav', (n) => getComputedStyle(n).position)).toBe('sticky');
+  expect(await page.$eval('nav', (n) => Math.round(n.getBoundingClientRect().top))).toBe(0);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => page.$eval('nav', (n) => getComputedStyle(n).position)).toBe('relative');
 });
 
 test('weist auf die Nutzungsstatistik von MediaPipe hin', async ({ page }) => {
