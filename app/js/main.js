@@ -31,6 +31,17 @@ initEditor();
 initData();
 initNerd();
 
+// Safari auf iOS 26 lässt die festgeheftete Navigation nach dem Laden manchmal leer,
+// bis man scrollt. Ein erneutes Layout nach dem ersten Bild zeichnet sie neu.
+function repaintNav() {
+  const nav = document.querySelector('nav');
+  nav.style.display = 'none';
+  void nav.offsetHeight;
+  nav.style.display = '';
+}
+requestAnimationFrame(() => requestAnimationFrame(repaintNav));
+addEventListener('pageshow', (e) => { if (e.persisted) repaintNav(); });
+
 // iOS lädt Videos nur nach einem Tipp: das Video-Element beim ersten Tipp freischalten
 for (const type of ['touchend', 'click']) document.addEventListener(type, unlockVideo, { capture: true, passive: true });
 $('scanUnblock').addEventListener('click', () => {
