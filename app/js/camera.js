@@ -204,11 +204,13 @@ function showMatch(r) {
   if (!on) return;
   const name = esc(ghostPose);
   el.className = r.held ? 'held' : r.match ? 'match' : '';
-  el.innerHTML = r.held
-    ? `✓ ${name} gehalten`
+  // Bei langen Namen wird nur der Name gekürzt, der Zustand bleibt lesbar
+  const state = r.held
+    ? ' gehalten'
     : r.match
-      ? `✓ ${name} · halten <b>${Math.max(1, Math.ceil(LIVE.HOLD_S - (performance.now() / 1000 - r.since)))}</b>`
-      : `${name} · ${Math.round(Math.max(0, 1 - r.d / LIVE.SWITCH) * 100)} %`;
+      ? ` · halten <b>${Math.max(1, Math.ceil(LIVE.HOLD_S - (performance.now() / 1000 - r.since)))}</b>`
+      : ` · ${Math.round(Math.max(0, 1 - r.d / LIVE.SWITCH) * 100)} %`;
+  el.innerHTML = `${r.match ? '<span>✓ </span>' : ''}<span class="n">${name}</span><span>${state}</span>`;
 }
 
 function layoutStage() {

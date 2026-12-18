@@ -77,11 +77,11 @@
   border-radius: 99px;
   background: rgba(0, 0, 0, .6);
   color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
   font-variant-numeric: tabular-nums;
 }
+#camPose span { flex: none; white-space: pre; }
+#camPose .n { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #camPose.match, #camPose.held { background: var(--green); }
 .stage::after {
   content: "";
