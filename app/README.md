@@ -54,6 +54,8 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
 - Immer derselbe Ausschnitt (z. B. Kopf bis Knie), Handy auf Hüfthöhe und gerade.
 - Zwischen zwei Posen kurz bewegen, damit die App die Abschnitte trennen kann.
 
+**Bilder und Termine löschen.** Unter „Posen & Daten → Termine“ stehen alle Aufnahmetermine, neueste zuerst. Tippe einen Termin an, dann siehst du seine Bilder. Jedes Bild hat einen eigenen „Löschen“-Knopf, darunter steht „Ganzen Termin löschen“. Beides fragt einmal nach. Ein einzelnes Bild kannst du auch im Editor löschen.
+
 **Daten sichern.** Die Bilder liegen in der Datenbank des Browsers (IndexedDB). Safari auf iOS kann sie bei Platzmangel oder nach längerer Nichtbenutzung löschen. Speichere deshalb unter „Posen & Daten“ ab und zu eine Sicherung. Sie ist eine ZIP-Datei, in der deine Bilder als normale JPEG-Dateien liegen.
 
 **Als App installieren.** In Chrome, Edge und auf Android erscheint oben „Als App installieren“ (oder im Browser-Menü). Auf dem iPhone: Teilen → „Zum Home-Bildschirm“. Nach dem ersten Start funktioniert die App auch ohne Internet, samt Posenerkennung.
@@ -117,7 +119,7 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `nerd.js` | „Technische Details“ unter „Posen & Daten“ |
 | `editor.js` | Punkte verschieben, Merkpunkte setzen und vorschlagen, Feinkorrektur mit Vorschau |
 | `upgrade.js` | Ergänzt bei älteren gespeicherten Bildern einmalig neue Ausrichtungspunkte |
-| `data.js` | Posen umbenennen, löschen, anlegen; Sicherung |
+| `data.js` | Posen umbenennen, löschen, anlegen; Termine mit Bildern ansehen und löschen; Sicherung |
 
 Module, die auf Änderungen anderer reagieren, hören auf Events, statt einander direkt aufzurufen. Die Events heißen `data-changed`, `compare:redraw`, `compare:drawn`, `compare:focus`, `editor:open`, `pose:renamed` und `pose:deleted`.
 

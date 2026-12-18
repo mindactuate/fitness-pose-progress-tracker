@@ -985,6 +985,79 @@ test('Aufnahme: Ausschnitt wird mit der Vorlage verglichen, nicht fest Kopf bis 
   expect(r.ohneVorlageKopfFehlt.text).toMatch(/^Kopf nicht im Bild/);
 });
 
+test('Termine: einzelne Bilder und ganze Termine löschen', async ({ page }) => {
+  await openApp(page);
+  // 8.12.: Pose A · 14.12.: Pose A und Pose B
+  const add = async (pose, day, color) => {
+    await page.locator('[data-v=add]').click();
+    await page.setInputFiles('#file', { name: 'f.png', mimeType: 'image/png', buffer: await syntheticPng(page, color) });
+    await expect(page.locator('#st')).toHaveText('Foto geladen.');
+    await page.locator('#extraRows [data-xi="0"]').fill(pose);
+    await page.locator('#extraRows [data-xadd="0"]').click();
+    await page.locator('#date').fill(day);
+    await saveSelection(page);
+  };
+  await add('Pose A', '2025-12-08', '#557799');
+  await add('Pose A', '2025-12-14', '#775599');
+  await add('Pose B', '2025-12-14', '#997755');
+  // Editor auf dem Bild von Pose B öffnen; es wird gleich unter „Termine“ gelöscht
+  await page.locator('#openEd').click();
+  await expect(page.locator('#edS')).toBeVisible();
+
+  await page.locator('[data-v=data]').click();
+  const rows = page.locator('#dlist .drow');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator('summary')).toContainText('14. Dez. 2025');
+  await expect(rows.nth(0).locator('summary')).toContainText('2 Bilder · Pose A, Pose B');
+  await expect(rows.nth(1).locator('summary')).toContainText('8. Dez. 2025');
+
+  // Einzelnes Bild: erst Rückfrage, „Behalten“ bricht ab
+  await rows.nth(0).locator('summary').click();
+  const imgB = rows.nth(0).locator('.dimg', { hasText: 'Pose B' });
+  await imgB.locator('[data-delimg]').click();
+  await expect(imgB.locator('[data-yesimg]')).toBeVisible();
+  await imgB.locator('[data-noimg]').click();
+  await expect(imgB.locator('[data-yesimg]')).toBeHidden();
+  // Rückfrage wandert mit: nur ein Bild fragt gleichzeitig
+  const imgA = rows.nth(0).locator('.dimg', { hasText: 'Pose A' });
+  await imgA.locator('[data-delimg]').click();
+  await imgB.locator('[data-delimg]').click();
+  await expect(imgA.locator('[data-yesimg]')).toBeHidden();
+  await expect(imgA.locator('[data-delimg]')).toBeVisible();
+  await imgB.locator('[data-yesimg]').click();
+  await expect(page.locator('#st')).toHaveText('Bild „Pose B“ vom 14. Dez. 2025 gelöscht.');
+  // Der Termin bleibt aufgeklappt und hat noch ein Bild
+  await expect(rows.nth(0)).toHaveAttribute('open', '');
+  await expect(rows.nth(0).locator('summary')).toContainText('1 Bild · Pose A');
+  await expect(page.locator('#plist')).toContainText('0 Bilder');
+
+  // Ganzen Termin löschen, mit Rückfrage
+  await rows.nth(1).locator('summary').click();
+  await rows.nth(1).locator('[data-delday]').click();
+  await expect(rows.nth(1).locator('[data-askday]')).toContainText('Termin 8. Dez. 2025 mit 1 Bild endgültig löschen?');
+  await expect(rows.nth(1).locator('[data-delday]')).toBeHidden();
+  await rows.nth(1).locator('[data-noday]').click();
+  await expect(rows.nth(1).locator('[data-askday]')).toBeHidden();
+  await rows.nth(1).locator('[data-delday]').click();
+  await rows.nth(1).locator('[data-yesday]').click();
+  await expect(page.locator('#st')).toHaveText('Termin 8. Dez. 2025 gelöscht (1 Bild).');
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator('#storeTx')).toContainText('1 Bilder gespeichert');
+
+  // Vergleich: Pose A hat noch einen Termin; der Editor mit dem gelöschten Bild ist zu
+  await page.locator('[data-v=cmp]').click();
+  await expect(page.locator('#edS')).toBeHidden();
+  await page.locator('#poseTabs button', { hasText: 'Pose A' }).click();
+  await expect(page.locator('#strip .tile')).toHaveCount(1);
+
+  // Letzten Termin löschen: leere Liste
+  await page.locator('[data-v=data]').click();
+  await expect(rows.nth(0)).toHaveAttribute('open', '');
+  await rows.nth(0).locator('[data-delday]').click();
+  await rows.nth(0).locator('[data-yesday]').click();
+  await expect(page.locator('#dlist')).toHaveText('Noch keine Bilder gespeichert.');
+});
+
 test('Technische Details zeigen, worauf die Erkennung rechnet', async ({ page }) => {
   await openApp(page);
   await page.locator('[data-v=data]').click();

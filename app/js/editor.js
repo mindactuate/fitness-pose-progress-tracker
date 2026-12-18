@@ -338,5 +338,9 @@ export function initEditor() {
   new ResizeObserver(layout).observe(ed.parentElement);
 
   on('editor:open', ({ id }) => openEditor(id));
+  // Bild woanders gelöscht (z. B. unter „Posen & Daten“ → Termine): Editor schließen
+  on('data-changed', () => {
+    if (entry && !state.entries.some((e) => e.id === entry.id)) $('edS').hidden = true;
+  });
   on('compare:drawn', drawPreview);
 }
