@@ -284,6 +284,49 @@ test('Bild selbst wählen: Ziehen am Regler und Wischen auf dem Video spulen, oh
   await expect(page.locator('#poseRows .prow2.empty [data-own]').first()).toHaveText('Im Video suchen');
 });
 
+test('Spulen wie in Safari: currentTime meldet die Bildzeit, trotzdem kein endloses Springen', async ({ page }) => {
+  // Safari meldet nach einem Sprung die Zeit des angezeigten Bildes (hier auf 1/25 s abgerundet),
+  // nicht den gesetzten Wert. Früher sprang das Spulen dann endlos an dieselbe Stelle (iPhone: kein Bild).
+  await page.addInitScript(() => {
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+      get() { return Math.floor(d.get.call(this) * 25) / 25; },
+      set(v) { d.set.call(this, v); },
+    });
+  });
+  await openApp(page);
+  await page.setInputFiles('#file', path.join(__dirname, 'media/testbild-25fps.mp4'));
+  await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 60_000 });
+  await page.locator('#poseRows [data-own]').first().click();
+  await expect(page.locator('#fine')).toBeVisible();
+  await page.evaluate(() => {
+    window.__seeks = 0;
+    document.getElementById('vid').addEventListener('seeking', () => window.__seeks++);
+  });
+  const at = () => page.$eval('#vid', (v) => v.currentTime);
+  await page.$eval('#fineR', (r) => {
+    for (let i = 1; i <= 40; i++) {
+      r.value = (i / 40) * 1.37;
+      r.dispatchEvent(new Event('input'));
+    }
+  });
+  await expect.poll(at).toBeCloseTo(1.36, 2); // Bild 34 beginnt bei 1,36 s
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.__seeks)).toBeLessThan(40);
+  await expect(page.locator('#fineT')).toHaveText('1,36 s');
+  // Wischen: halbe Breite nach rechts = 1,5 s weiter
+  const box = await page.locator('#vslot').boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.25, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, y, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(at).toBeCloseTo(2.84, 2); // 1,36 + 1,5 = 2,86 → Bild ab 2,84 s
+  const before = await page.evaluate(() => window.__seeks);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.__seeks)).toBe(before); // steht still, springt nicht weiter
+});
+
 test('Kamera: Vollbild, Einstellungen klappen auf und bleiben gespeichert, Esc schließt', async ({ page }) => {
   await openApp(page);
   await page.locator('#camOpen').click();
