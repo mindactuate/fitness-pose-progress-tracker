@@ -291,16 +291,25 @@ function fsNavUi() {
   $('fsNext').disabled = i < 0 || i >= list.length - 1;
 }
 
-/** Im Vollbild zur vorigen (-1) oder nächsten (+1) Pose wechseln; am Ende bleibt es stehen. */
-function fsStep(dir) {
-  const list = fsPoses(), i = list.indexOf(cmp.pose), p = list[i + dir];
-  if (!p) return;
+/** Zu Pose p wechseln. Die gewählten Termine gehen mit: Ausgewählt werden die Bilder der neuen
+ *  Pose von denselben Tagen. Hat sie an keinem davon ein Bild, bleibt ihre eigene Auswahl. */
+function switchPose(p) {
+  const days = new Set(selectedEntries().map((e) => e.date));
+  const same = entriesOf(p).filter((e) => days.has(e.date));
+  if (same.length) cmp.selection.set(p, new Set(same.map((e) => e.id)));
   cmp.pose = p;
   stopPlay();
   zoom.reset();
   fs.zoom.reset();
   $('edS').hidden = true;
   renderCompare();
+}
+
+/** Im Vollbild zur vorigen (-1) oder nächsten (+1) Pose wechseln; am Ende bleibt es stehen. */
+function fsStep(dir) {
+  const list = fsPoses(), i = list.indexOf(cmp.pose), p = list[i + dir];
+  if (!p) return;
+  switchPose(p);
   fsNavUi();
   fitFullscreen();
 }
@@ -368,12 +377,8 @@ export function initCompare() {
 
   $('poseTabs').addEventListener('click', (e) => {
     const p = e.target.closest('button')?.dataset.p;
-    if (!p) return;
-    cmp.pose = p;
-    stopPlay();
-    zoom.reset();
-    $('edS').hidden = true;
-    renderCompare();
+    if (!p || p === cmp.pose) return;
+    switchPose(p);
   });
   $('strip').addEventListener('click', (e) => {
     const id = e.target.closest('button')?.dataset.id;

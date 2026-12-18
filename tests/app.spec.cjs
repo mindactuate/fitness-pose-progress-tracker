@@ -332,9 +332,15 @@ test('Spulen wie in Safari: currentTime meldet die Bildzeit, trotzdem kein endlo
   await page.mouse.move(box.x + box.width * 0.75, y, { steps: 12 });
   await page.mouse.up();
   await expect.poll(at).toBeCloseTo(2.84, 2); // 1,36 + 1,5 = 2,86 → Bild ab 2,84 s
-  const before = await page.evaluate(() => window.__seeks);
-  await page.waitForTimeout(1000);
-  expect(await page.evaluate(() => window.__seeks)).toBe(before); // steht still, springt nicht weiter
+  // kommt zur Ruhe: unter Last darf noch der letzte Sprung nachkommen, danach springt es nicht weiter
+  // (die alte Endlosschleife käme nie zur Ruhe)
+  const quiet = async () => {
+    const n = await page.evaluate(() => window.__seeks);
+    await page.waitForTimeout(1000);
+    return (await page.evaluate(() => window.__seeks)) === n;
+  };
+  await expect.poll(quiet, { timeout: 10_000 }).toBe(true);
+  await expect.poll(at).toBeCloseTo(2.84, 2);
 });
 
 test('Kamera: Vollbild, Einstellungen klappen auf und bleiben gespeichert, Esc schließt', async ({ page }) => {
@@ -975,6 +981,48 @@ test('Vollbild: Pose wechseln mit Pfeiltasten, Knöpfen und Wischen', async ({ p
   // nach dem Schließen ist die gewechselte Pose ausgewählt
   await page.keyboard.press('Escape');
   await expect(page.locator('#poseTabs button.on')).toContainText('Pose B');
+});
+
+test('Gewählte Termine gehen beim Posenwechsel mit, auch im Vollbild', async ({ page }) => {
+  await openApp(page);
+  const add = async (pose, day) => {
+    await page.locator('[data-v=add]').click();
+    await page.setInputFiles('#file', { name: 'f.png', mimeType: 'image/png', buffer: await syntheticPng(page, '#557799') });
+    await expect(page.locator('#st')).toHaveText('Foto geladen.');
+    await page.locator('#extraRows [data-xi="0"]').fill(pose);
+    await page.locator('#extraRows [data-xadd="0"]').click();
+    await page.locator('#date').fill(day);
+    await saveSelection(page);
+  };
+  for (const d of ['2025-01-01', '2025-02-01', '2025-03-01']) for (const p of ['Pose A', 'Pose B']) await add(p, d);
+  await add('Pose C', '2025-04-01');
+  const sel = () => page.$$eval('#strip .tile.sel span', (s) => s.map((x) => x.textContent));
+  const tab = (name) => page.locator('#poseTabs button', { hasText: name }).click();
+
+  // A: alle drei Termine; B übernimmt sie
+  await tab('Pose A');
+  await expect.poll(sel).toEqual(['1. Jan. 2025', '1. März 2025']);
+  await page.locator('#strip .tile', { hasText: '1. Feb. 2025' }).click();
+  await tab('Pose B');
+  await expect.poll(sel).toEqual(['1. Jan. 2025', '1. Feb. 2025', '1. März 2025']);
+  // B: Januar abwählen, dann im Vollbild wechseln
+  await page.locator('#strip .tile', { hasText: '1. Jan. 2025' }).click();
+  await page.locator('#fsOpen').click();
+  const cols = page.locator('#fsOut');
+  await expect(cols).toHaveAttribute('data-cols', '2');
+  // C hat an keinem der Tage ein Bild: eigene Auswahl
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#fsTitle')).toContainText('Pose C');
+  await expect(cols).toHaveAttribute('data-cols', '1');
+  // zurück zu B: Bs Auswahl ist noch da, und A übernimmt sie
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#fsTitle')).toContainText('Pose B');
+  await expect(cols).toHaveAttribute('data-cols', '2');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#fsTitle')).toContainText('Pose A');
+  await expect(cols).toHaveAttribute('data-cols', '2');
+  await page.keyboard.press('Escape');
+  await expect.poll(sel).toEqual(['1. Feb. 2025', '1. März 2025']);
 });
 
 test('Auswahl „Ausrichten nach“ bleibt je Pose gespeichert, auch nach dem Neuladen', async ({ page }) => {
