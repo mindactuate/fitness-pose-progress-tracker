@@ -7,6 +7,42 @@
 .ask span { flex: 1 1 100%; }
 .drop.restore { min-height: 44px; padding: 0 14px; border-style: solid; border-width: 1px; border-radius: 10px; }
 
+/* Termine: aufklappbar, mit Bildern zum Löschen */
+.dlist { display: grid; }
+.drow { border-top: 1px solid var(--line); }
+.drow:last-child { border-bottom: 1px solid var(--line); }
+.drow summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  cursor: pointer;
+  list-style: none;
+  min-height: 64px;
+}
+.drow summary::-webkit-details-marker { display: none; }
+.drow summary::after { content: "▾"; color: var(--mute); transition: transform .15s; }
+.drow[open] summary::after { transform: rotate(180deg); }
+.dhead { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.dhead b { font-size: 16px; }
+.dhead small { color: var(--mute); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dthumbs { flex: none; display: flex; gap: 3px; }
+.drow[open] .dthumbs { visibility: hidden; }
+.dthumbs img, .dimg img { object-fit: cover; border-radius: 5px; background: var(--bg); display: block; }
+.dthumbs img { width: 27px; height: 48px; }
+.dbody { padding: 0 0 14px; }
+.dimgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.dimg { display: grid; gap: 4px; align-content: start; font-size: 13px; font-weight: 500; }
+.dimg img { width: 100%; aspect-ratio: 9/16; }
+.dimg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dimg button { min-height: 36px; padding: 0 8px; font-size: 13px; }
+.dimg.asking > button { display: none; }
+.dask { display: grid; gap: 4px; }
+@media (max-width: 600px) {
+  .dthumbs img:nth-child(n + 3) { display: none; }
+  .dimgs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+}
+
 /* Technische Details */
 #nerd summary { cursor: pointer; font-weight: 700; font-size: 18px; padding: 4px 0; }
 #nerdBody h3 { font-size: 15px; margin: 14px 0 4px; }

@@ -284,6 +284,49 @@ test('Bild selbst wählen: Ziehen am Regler und Wischen auf dem Video spulen, oh
   await expect(page.locator('#poseRows .prow2.empty [data-own]').first()).toHaveText('Im Video suchen');
 });
 
+test('Spulen wie in Safari: currentTime meldet die Bildzeit, trotzdem kein endloses Springen', async ({ page }) => {
+  // Safari meldet nach einem Sprung die Zeit des angezeigten Bildes (hier auf 1/25 s abgerundet),
+  // nicht den gesetzten Wert. Früher sprang das Spulen dann endlos an dieselbe Stelle (iPhone: kein Bild).
+  await page.addInitScript(() => {
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+    Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+      get() { return Math.floor(d.get.call(this) * 25) / 25; },
+      set(v) { d.set.call(this, v); },
+    });
+  });
+  await openApp(page);
+  await page.setInputFiles('#file', path.join(__dirname, 'media/testbild-25fps.mp4'));
+  await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 60_000 });
+  await page.locator('#poseRows [data-own]').first().click();
+  await expect(page.locator('#fine')).toBeVisible();
+  await page.evaluate(() => {
+    window.__seeks = 0;
+    document.getElementById('vid').addEventListener('seeking', () => window.__seeks++);
+  });
+  const at = () => page.$eval('#vid', (v) => v.currentTime);
+  await page.$eval('#fineR', (r) => {
+    for (let i = 1; i <= 40; i++) {
+      r.value = (i / 40) * 1.37;
+      r.dispatchEvent(new Event('input'));
+    }
+  });
+  await expect.poll(at).toBeCloseTo(1.36, 2); // Bild 34 beginnt bei 1,36 s
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.__seeks)).toBeLessThan(40);
+  await expect(page.locator('#fineT')).toHaveText('1,36 s');
+  // Wischen: halbe Breite nach rechts = 1,5 s weiter
+  const box = await page.locator('#vslot').boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.25, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, y, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(at).toBeCloseTo(2.84, 2); // 1,36 + 1,5 = 2,86 → Bild ab 2,84 s
+  const before = await page.evaluate(() => window.__seeks);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.__seeks)).toBe(before); // steht still, springt nicht weiter
+});
+
 test('Kamera: Vollbild, Einstellungen klappen auf und bleiben gespeichert, Esc schließt', async ({ page }) => {
   await openApp(page);
   await page.locator('#camOpen').click();
@@ -940,6 +983,79 @@ test('Aufnahme: Ausschnitt wird mit der Vorlage verglichen, nicht fest Kopf bis 
   expect(r.ohneVorlage).toEqual({ ok: true, text: '✓ Im Bild: Kopf bis Knie' });
   expect(r.ohneVorlageKopfFehlt.ok).toBe(false);
   expect(r.ohneVorlageKopfFehlt.text).toMatch(/^Kopf nicht im Bild/);
+});
+
+test('Termine: einzelne Bilder und ganze Termine löschen', async ({ page }) => {
+  await openApp(page);
+  // 8.12.: Pose A · 14.12.: Pose A und Pose B
+  const add = async (pose, day, color) => {
+    await page.locator('[data-v=add]').click();
+    await page.setInputFiles('#file', { name: 'f.png', mimeType: 'image/png', buffer: await syntheticPng(page, color) });
+    await expect(page.locator('#st')).toHaveText('Foto geladen.');
+    await page.locator('#extraRows [data-xi="0"]').fill(pose);
+    await page.locator('#extraRows [data-xadd="0"]').click();
+    await page.locator('#date').fill(day);
+    await saveSelection(page);
+  };
+  await add('Pose A', '2025-12-08', '#557799');
+  await add('Pose A', '2025-12-14', '#775599');
+  await add('Pose B', '2025-12-14', '#997755');
+  // Editor auf dem Bild von Pose B öffnen; es wird gleich unter „Termine“ gelöscht
+  await page.locator('#openEd').click();
+  await expect(page.locator('#edS')).toBeVisible();
+
+  await page.locator('[data-v=data]').click();
+  const rows = page.locator('#dlist .drow');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator('summary')).toContainText('14. Dez. 2025');
+  await expect(rows.nth(0).locator('summary')).toContainText('2 Bilder · Pose A, Pose B');
+  await expect(rows.nth(1).locator('summary')).toContainText('8. Dez. 2025');
+
+  // Einzelnes Bild: erst Rückfrage, „Behalten“ bricht ab
+  await rows.nth(0).locator('summary').click();
+  const imgB = rows.nth(0).locator('.dimg', { hasText: 'Pose B' });
+  await imgB.locator('[data-delimg]').click();
+  await expect(imgB.locator('[data-yesimg]')).toBeVisible();
+  await imgB.locator('[data-noimg]').click();
+  await expect(imgB.locator('[data-yesimg]')).toBeHidden();
+  // Rückfrage wandert mit: nur ein Bild fragt gleichzeitig
+  const imgA = rows.nth(0).locator('.dimg', { hasText: 'Pose A' });
+  await imgA.locator('[data-delimg]').click();
+  await imgB.locator('[data-delimg]').click();
+  await expect(imgA.locator('[data-yesimg]')).toBeHidden();
+  await expect(imgA.locator('[data-delimg]')).toBeVisible();
+  await imgB.locator('[data-yesimg]').click();
+  await expect(page.locator('#st')).toHaveText('Bild „Pose B“ vom 14. Dez. 2025 gelöscht.');
+  // Der Termin bleibt aufgeklappt und hat noch ein Bild
+  await expect(rows.nth(0)).toHaveAttribute('open', '');
+  await expect(rows.nth(0).locator('summary')).toContainText('1 Bild · Pose A');
+  await expect(page.locator('#plist')).toContainText('0 Bilder');
+
+  // Ganzen Termin löschen, mit Rückfrage
+  await rows.nth(1).locator('summary').click();
+  await rows.nth(1).locator('[data-delday]').click();
+  await expect(rows.nth(1).locator('[data-askday]')).toContainText('Termin 8. Dez. 2025 mit 1 Bild endgültig löschen?');
+  await expect(rows.nth(1).locator('[data-delday]')).toBeHidden();
+  await rows.nth(1).locator('[data-noday]').click();
+  await expect(rows.nth(1).locator('[data-askday]')).toBeHidden();
+  await rows.nth(1).locator('[data-delday]').click();
+  await rows.nth(1).locator('[data-yesday]').click();
+  await expect(page.locator('#st')).toHaveText('Termin 8. Dez. 2025 gelöscht (1 Bild).');
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator('#storeTx')).toContainText('1 Bilder gespeichert');
+
+  // Vergleich: Pose A hat noch einen Termin; der Editor mit dem gelöschten Bild ist zu
+  await page.locator('[data-v=cmp]').click();
+  await expect(page.locator('#edS')).toBeHidden();
+  await page.locator('#poseTabs button', { hasText: 'Pose A' }).click();
+  await expect(page.locator('#strip .tile')).toHaveCount(1);
+
+  // Letzten Termin löschen: leere Liste
+  await page.locator('[data-v=data]').click();
+  await expect(rows.nth(0)).toHaveAttribute('open', '');
+  await rows.nth(0).locator('[data-delday]').click();
+  await rows.nth(0).locator('[data-yesday]').click();
+  await expect(page.locator('#dlist')).toHaveText('Noch keine Bilder gespeichert.');
 });
 
 test('Technische Details zeigen, worauf die Erkennung rechnet', async ({ page }) => {

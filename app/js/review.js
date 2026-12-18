@@ -126,7 +126,7 @@ function openFine(target) {
 function closeFine() {
   $('fine').hidden = true;
   fineFor = null;
-  swipe = scrub.target = null;
+  swipe = scrub.target = scrub.sent = null;
   placeVideo('scan');
   video.controls = true;
 }
@@ -144,7 +144,13 @@ function updateFine() {
  * den vorigen ab, und auf dem Handy erscheint dann gar kein Bild mehr. Deshalb läuft immer nur ein
  * Sprung; ist er fertig, geht es direkt zur zuletzt gewünschten Stelle.
  */
-const scrub = { target: null, busy: false, timer: 0 };
+/**
+ * target: zuletzt gewünschte Stelle · sent: Stelle, die gerade angesprungen wird.
+ * Verglichen wird mit `sent`, nicht mit video.currentTime: Safari meldet nach dem Sprung die Zeit des
+ * angezeigten Bildes (etwa 6,5667 statt 6,57). Ein Vergleich damit sprang endlos an dieselbe Stelle,
+ * und auf dem iPhone kam beim Spulen kein Bild mehr.
+ */
+const scrub = { target: null, sent: null, busy: false, timer: 0 };
 /** Einmal über die ganze Breite des Videos wischen = so viele Sekunden */
 const SWIPE_SECONDS = 6;
 
@@ -159,17 +165,19 @@ export function scrubTo(t) {
 
 function jump() {
   scrub.busy = true;
-  video.currentTime = scrub.target;
+  scrub.sent = scrub.target;
+  video.currentTime = scrub.sent;
   clearTimeout(scrub.timer);
   scrub.timer = setTimeout(scrubDone, 1500); // manche Browser melden „seeked“ nicht
 }
 
 function scrubDone() {
   if (!scrub.busy) return;
-  if (scrub.target != null && Math.abs(video.currentTime - scrub.target) > 1e-4) return jump();
+  // Während des Sprungs weitergezogen: gleich zur neuen Stelle
+  if (scrub.target != null && scrub.target !== scrub.sent) return jump();
   clearTimeout(scrub.timer);
   scrub.busy = false;
-  scrub.target = null;
+  scrub.target = scrub.sent = null;
   updateFine();
 }
 
