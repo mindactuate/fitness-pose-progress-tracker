@@ -27,23 +27,31 @@ const BADGE = {
   ok: '<span class="badge ok">✓ sicher</span>',
   check: '<span class="badge check">Bitte prüfen</span>',
   none: '<span class="badge">Nicht gefunden</span>',
+  skip: '<span class="badge">Wird nicht gespeichert</span>',
 };
 
+/** Beschriftung einer Kachel in zwei Zeilen: Zeitpunkt (fett), darunter Übereinstimmung bzw. Herkunft. */
 const candLabel = (c) =>
-  (c.t != null ? fmtSeconds(c.t) : 'Foto') +
-  (c.custom ? ' · selbst gewählt' : c.rule ? ' · Vorschlag' : ` · ${Math.round(Math.max(0, 1 - c.score / 0.6) * 100)} %`);
+  `<b>${c.t != null ? fmtSeconds(c.t) : 'Foto'}</b> ` +
+  (c.custom ? 'selbst gewählt' : c.rule ? 'Vorschlag' : `${Math.round(Math.max(0, 1 - c.score / 0.6) * 100)} %`);
 
+/**
+ * Eine Zeile je Pose, immer gleich aufgebaut: Kopf (letztes Bild, Name, bisherige Bilder, Status),
+ * darunter die Vorschläge und zwei schlanke Knöpfe (selbst im Video wählen, nicht speichern).
+ */
 function poseRow(p, counts) {
   const P = pickOf(p);
   const n = entriesOf(p).length, last = lastEntryOf(p), st = poseState(P);
   counts[st]++;
   const photo = session.source?.image;
+  const skipped = P.cands.length > 0 && P.sel === -1 && P.touched;
+  const cls = st === 'check' ? ' check' : skipped ? ' skip' : !P.cands.length ? ' empty' : '';
+  const before = n ? plural(n, 'Bild', 'Bilder') + ' bisher' : 'noch kein Bild';
+  // Ohne Vorschläge eine kompakte Zeile: Status als Text unter dem Namen, Knopf rechts daneben
   const head =
-    `${last ? `<img class="refimg" src="${thumbUrl(last)}" alt="">` : ''}<span class="phead">${esc(p)} ${BADGE[st]} ` +
-    `<small>${n ? plural(n, 'Bild', 'Bilder') + ' bisher' : 'noch leer'}</small></span>`;
-  if (!P.cands.length) {
-    return `<div class="prow2 slim" data-row="${esc(p)}"><h3>${head}${photo ? '' : ` <button data-own="${esc(p)}">Selbst wählen</button>`}</h3></div>`;
-  }
+    `<div class="phead">${last ? `<img class="refimg" src="${thumbUrl(last)}" alt="">` : '<span class="refimg"></span>'}` +
+    `<div class="pname"><h3>${esc(p)}</h3><small>${P.cands.length ? before : 'Nicht gefunden' + (n ? ` · ${before}` : '')}</small></div>` +
+    `${P.cands.length ? BADGE[skipped ? 'skip' : st] : ''}</div>`;
   const tiles = P.cands
     .map(
       (c, i) =>
@@ -51,8 +59,11 @@ function poseRow(p, counts) {
         `<img src="${c.thumb}" alt=""><span>${candLabel(c)}</span></button>`,
     )
     .join('');
-  return `<div class="prow2${st === 'check' ? ' check' : ''}" data-row="${esc(p)}"><h3>${head}</h3>
-    <div class="scroll">${tiles}${photo ? '' : `<button class="tile act" data-own="${esc(p)}">Selbst wählen</button>`}<button class="tile act${P.sel === -1 ? ' sel' : ''}" data-none="${esc(p)}">Nicht in diesem Video</button></div></div>`;
+  const acts = [
+    photo ? '' : `<button data-own="${esc(p)}">Im Video suchen</button>`,
+    P.cands.length ? `<button data-none="${esc(p)}" aria-pressed="${skipped}"${skipped ? ' class="on"' : ''}>Nicht speichern</button>` : '',
+  ].join('');
+  return `<div class="prow2${cls}" data-row="${esc(p)}">${head}${tiles ? `<div class="scroll">${tiles}</div>` : ''}${acts ? `<div class="pact">${acts}</div>` : ''}</div>`;
 }
 
 export function showReview() {
@@ -62,12 +73,20 @@ export function showReview() {
 
   const n = selectedCount();
   $('sum').innerHTML = [
-    `${plural(n, 'Pose', 'Posen')} ausgewählt`,
+    `<b>${n} von ${plural(state.poses.length, 'Pose', 'Posen')} ausgewählt</b>`,
     counts.check ? `<span class="badge check">${counts.check} bitte prüfen</span>` : '',
     !counts.check && n ? '<span class="badge ok">alles klar, einfach speichern</span>' : '',
   ]
     .filter(Boolean)
     .join(' ');
+  const found = [...session.picks.values()].some((P) => P.cands.length);
+  $('resHint').textContent = counts.check
+    ? 'Gelb markierte Posen kurz prüfen: das passende Bild antippen.'
+    : found
+      ? 'Ein anderes Bild antippen, um die Auswahl zu ändern.'
+      : session.source?.image
+        ? 'Keine Pose erkannt.'
+        : 'Keine Pose erkannt. Suche die Bilder selbst im Video.';
 
   $('extraS').hidden = !session.extras.length;
   $('extraRows').innerHTML = session.extras
@@ -271,7 +290,9 @@ export function initReview() {
     if (b.dataset.own) return openFine({ pose: b.dataset.own });
     const P = session.picks.get(b.dataset.p ?? b.dataset.none);
     if (!P) return;
-    P.sel = b.dataset.none != null ? -1 : +b.dataset.i;
+    // „Nicht speichern“ schaltet um; nochmal tippen nimmt wieder den ersten Vorschlag
+    if (b.dataset.none != null) P.sel = P.sel === -1 && P.touched ? 0 : -1;
+    else P.sel = +b.dataset.i;
     P.touched = true;
     showReview();
   });

@@ -80,15 +80,15 @@
   <section class="card" id="res" hidden>
     <h2>Posen in diesem Video</h2>
     <div id="sum" role="status"></div>
-    <p class="hint">Sichere Treffer sind schon ausgewählt. Gelb markierte Posen kurz prüfen: Tippe auf ein Bild, um es zu wählen, oder suche es mit „Selbst wählen“ Bild für Bild im Video.</p>
-    <div class="row"><label>Aufnahmedatum <input type="date" id="date"></label><button id="recSave" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></svg>Video speichern</button></div>
+    <p class="hint" id="resHint"></p>
+    <div class="row resmeta"><label class="datel">Aufnahmedatum <input type="date" id="date"></label><button id="recSave" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></svg>Video speichern</button></div>
     <div id="poseRows"></div>
     <div id="extraS" class="prow2" hidden>
-      <h3>Weitere gehaltene Posen im Video</h3>
-      <p class="hint">Diese Posen passen zu keiner gespeicherten. Gib einen Namen ein, um sie als neue Pose aufzunehmen.</p>
+      <h3>Weitere gehaltene Posen</h3>
+      <p class="hint">Sie passen zu keiner gespeicherten Pose. Gib einen Namen ein, um eine davon als neue Pose aufzunehmen.</p>
       <div id="extraRows" class="scroll"></div>
     </div>
-    <div class="prow2"><button id="addOwn">+ Weitere Pose selbst im Video wählen</button></div>
+    <div class="pact more"><button id="addOwn">+ Weitere Pose im Video wählen</button></div>
     <div class="savebar"><div class="row"><button class="go" id="saveSel">Auswahl speichern</button><span id="saveMsg" role="status"></span></div></div>
   </section>
 

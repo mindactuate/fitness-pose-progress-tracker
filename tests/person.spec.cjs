@@ -176,6 +176,7 @@ test.describe('mit Person im Bild', () => {
     await page.locator('#camRecBtn').click();
     await expect(page.locator('#camRec')).toBeVisible();
     await expect(page.locator('#camPose')).toBeVisible();
+    await page.waitForTimeout(1500); // sonst ist die Aufnahme unter Last noch leer
     await page.locator('#camRecBtn').click();
     await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 90_000 });
     await expect(page.locator('#recSave')).toBeVisible();

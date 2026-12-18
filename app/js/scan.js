@@ -149,7 +149,7 @@ async function scanVideo(file) {
   $('fineR').max = duration;
 
   if (!isReady()) {
-    status('Ohne Posenerkennung: wähle die Bilder mit „Selbst wählen“.', true);
+    status('Ohne Posenerkennung: suche die Bilder mit „Im Video suchen“.', true);
     video.controls = true;
     for (const p of state.poses) pickOf(p);
     session.scanning = false;

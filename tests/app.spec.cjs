@@ -270,6 +270,18 @@ test('Bild selbst wählen: Ziehen am Regler und Wischen auf dem Video spulen, oh
   // Das gewählte Bild ist das, an dem das Video steht
   await page.locator('#fineTake').click();
   await expect(page.locator('#poseRows .tile.sel span').first()).toContainText('0,50 s');
+  // „Nicht speichern“ schaltet die Pose ab und wieder an
+  const row = page.locator('#poseRows .prow2:has(.tile)');
+  await expect(page.locator('#saveSel')).toHaveText('Auswahl speichern (1 Pose)');
+  await row.locator('[data-none]').click();
+  await expect(row.locator('.badge')).toHaveText('Wird nicht gespeichert');
+  await expect(row.locator('[data-none]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#saveSel')).toHaveText('Auswahl speichern');
+  await row.locator('[data-none]').click();
+  await expect(row.locator('.tile.sel')).toHaveCount(1);
+  await expect(page.locator('#saveSel')).toHaveText('Auswahl speichern (1 Pose)');
+  // Posen ohne Vorschlag: eine Zeile mit „Im Video suchen“
+  await expect(page.locator('#poseRows .prow2.empty [data-own]').first()).toHaveText('Im Video suchen');
 });
 
 test('Kamera: Vollbild, Einstellungen klappen auf und bleiben gespeichert, Esc schließt', async ({ page }) => {

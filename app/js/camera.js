@@ -14,7 +14,7 @@ import { handleFile } from './scan.js';
 const MAX_SECONDS = 180;
 const LIVE_CHECK_MS = 400;
 const LIVE_W = 480;
-/** Schlüsselbild jede Sekunde: Sonst muss jeder Sprung bei „Selbst wählen“ bis zu 5 s Video dekodieren */
+/** Schlüsselbild jede Sekunde: Sonst muss jeder Sprung bei „Im Video suchen“ bis zu 5 s Video dekodieren */
 const KEYFRAME_MS = 1000;
 
 /**

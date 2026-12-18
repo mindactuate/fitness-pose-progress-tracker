@@ -219,17 +219,34 @@ span.camicon { visibility: hidden; }
 }
 
 /* Vorschläge je Pose */
-#sum { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-weight: 600; margin: 8px 0; }
-.prow2 { border-top: 1px solid var(--line); padding: 12px 0; }
-.prow2 h3 { font-size: 19px; display: flex; align-items: center; gap: 10px; }
-.phead { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
-.prow2 h3 small { font: 500 13px Inter; color: var(--mute); }
-.prow2.check { border-left: 4px solid var(--amber); padding-left: 10px; }
-.prow2.slim { padding: 8px 0; }
-.prow2.slim h3 { font-size: 16px; }
-.prow2.slim h3 button { margin-left: auto; flex: none; font-size: 14px; padding: 8px 12px; }
-.prow2 .scroll { margin-top: 8px; }
-.refimg { width: 34px; height: 60px; object-fit: cover; border-radius: 5px; background: #000; }
+#sum { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; margin: 4px 0 0; }
+#resHint { margin: 4px 0 0; }
+.resmeta { margin: 12px 0 4px; }
+.datel { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; }
+.datel input { width: auto; }
+#recSave { display: inline-flex; align-items: center; gap: 8px; }
+#recSave svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Jede Pose gleich aufgebaut: Kopf, Vorschläge, Knöpfe */
+.prow2 { border-top: 1px solid var(--line); padding: 14px 0; display: grid; gap: 10px; }
+.prow2.check { border-left: 4px solid var(--amber); padding-left: 12px; }
+.prow2 h3 { font-size: 18px; }
+.phead { display: flex; align-items: center; gap: 12px; }
+.refimg { flex: none; width: 36px; height: 64px; object-fit: cover; border-radius: 6px; background: var(--bg); }
+.pname { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pname h3 { overflow-wrap: anywhere; }
+.pname small { font: 500 13px Inter, sans-serif; color: var(--mute); }
+.phead .badge { flex: none; }
+/* Ohne Vorschläge: Kopf und Knopf in einer Zeile, kleines Vorschaubild */
+.prow2.empty { grid-template-columns: 1fr auto; align-items: center; padding: 10px 0; }
+.prow2.empty .refimg { width: 27px; height: 48px; }
+.prow2.empty .pact { margin: 0; }
+/* Nicht speichern: Vorschläge blass */
+.prow2.skip .scroll { opacity: .4; }
+.prow2 .scroll { padding-bottom: 4px; }
+#poseRows .tile { width: 104px; }
+#poseRows .tile span { color: var(--mute); }
+#poseRows .tile b { display: block; color: var(--ink); font-weight: 600; }
 .badge {
   font: 600 12px/1 Inter, sans-serif;
   padding: 5px 8px;
@@ -241,9 +258,22 @@ span.camicon { visibility: hidden; }
 .badge.ok { background: var(--green); color: #fff; }
 .badge.check { background: var(--amber); color: #111; }
 
+/* Schlanke Knöpfe unter den Vorschlägen */
+.pact { display: flex; flex-wrap: wrap; gap: 8px; }
+.pact button { min-height: 40px; padding: 0 12px; font-size: 14px; background: transparent; }
+.pact button.on { background: var(--ink); color: var(--bg); }
+.pact.more { padding: 14px 0 4px; border-top: 1px solid var(--line); }
+
 /* Gehaltene Posen ohne Zuordnung */
+#extraS h3 { font-size: 18px; }
+#extraS .hint { margin: 0; }
 .tile.extra { width: 150px; cursor: default; }
 .tile.extra input, .tile.extra button { min-height: 40px; padding: 0 8px; }
+
+@media (max-width: 600px) {
+  #poseRows .tile { width: 88px; }
+  .prow2 h3 { font-size: 17px; }
+}
 
 /* Speichern-Leiste bleibt am unteren Rand sichtbar */
 .savebar {
@@ -259,9 +289,6 @@ span.camicon { visibility: hidden; }
 .savebar .row { margin: 0; }
 #saveMsg { font-weight: 600; }
 
-/* Aufgenommenes Video sichern: neben dem Aufnahmedatum */
-#recSave { display: inline-flex; align-items: center; gap: 8px; }
-#recSave svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Bild selbst wählen: auf dem Video seitlich wischen spult, senkrecht scrollt weiter die Seite */
 #vslot { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
