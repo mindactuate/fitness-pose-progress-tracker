@@ -116,9 +116,11 @@ header .sub { margin: 4px 0 0; color: var(--ink); font-weight: 600; font-size: 1
 header p { margin: 10px 0 0; color: var(--mute); max-width: 64ch; }
 header .notice { margin-top: 8px; }
 header #install { margin-top: 12px; }
-/* Eigene Ebene: Safari auf iOS 26 malte die festgeheftete Leiste beim ersten Laden
-   manchmal nicht, erst nach dem ersten Scrollen. */
-nav { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-block: 10px; transform: translateZ(0); }
+/* Safari auf iOS 26 zeichnete die festgeheftete Leiste nach dem Laden manchmal nicht, bis
+   man scrollte. Deshalb ist sie oben ganz normal und wird erst festgeheftet, wenn die Seite
+   unter ihr weiterscrollt (Klasse navstick, gesetzt in main.js). Sichtbar ändert sich nichts. */
+nav { position: relative; z-index: 5; background: var(--bg); padding-block: 10px; }
+.navstick nav { position: sticky; top: 0; }
 #st { font-weight: 600; min-height: 1.5em; margin: 4px 0 0; }
 #st.err { color: var(--red); }
 footer.wrap { padding-block: 20px 40px; }
