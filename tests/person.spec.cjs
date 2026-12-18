@@ -125,6 +125,62 @@ test.describe('mit Person im Bild', () => {
     await expect(page.locator('#poseTabs button.on')).toHaveText(`${pose} (2)`);
     await expect(page.locator('#tx')).toContainText('Skalierung');
   });
+
+  test('Aufnahme: Vorlage folgt der Pose vor der Kamera und meldet Treffer und Halten', async ({ page }) => {
+    // Kamera durch ein Canvas mit dem Testbild ersetzen: zuerst ohne Person, dann mit
+    const imgB64 = fs.readFileSync(IMG).toString('base64');
+    await page.addInitScript((imgB64) => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        const im = new Image();
+        im.src = 'data:image/jpeg;base64,' + imgB64;
+        await im.decode();
+        // Gleiches Seitenverhältnis wie das Foto, wie bei einer Kamera, die immer gleich steht
+        const c = document.createElement('canvas');
+        c.width = im.width;
+        c.height = im.height;
+        const x = c.getContext('2d');
+        const draw = () => {
+          x.fillStyle = '#88aacc';
+          x.fillRect(0, 0, c.width, c.height);
+          if (!window.__emptyCam) x.drawImage(im, 0, 0);
+          requestAnimationFrame(draw);
+        };
+        draw();
+        return c.captureStream(30);
+      };
+    }, imgB64);
+    await openApp(page);
+    // Pose aus dem Foto speichern (gibt den Fingerabdruck)
+    await page.setInputFiles('#file', IMG);
+    await expect(page.locator('#st')).toHaveText('Foto geladen.');
+    const pose = await page.locator('#poseRows .prow2:has(.tile.sel[data-i])').getAttribute('data-row');
+    await saveSelection1(page);
+    await page.locator('[data-v=add]').click();
+
+    await page.evaluate(() => (window.__emptyCam = true));
+    await page.locator('#camOpen').click();
+    await expect(page.locator('#ghostSel')).toHaveValue('*');
+    await expect(page.locator('#camFit')).toHaveText('Keine Person erkannt');
+    await expect(page.locator('#camPose')).toBeHidden();
+    await expect(page.locator('#stage')).not.toHaveClass(/match/);
+    // Haltung wie im gespeicherten Bild: Treffer, nach 3 s gehalten
+    await page.evaluate(() => (window.__emptyCam = false));
+    await expect(page.locator('#stage')).toHaveClass(/match/);
+    // Unter Last kann die Erkennung so langsam sein, dass „halten“ übersprungen wird
+    await expect(page.locator('#camPose')).toHaveText(new RegExp(`✓ ${pose} (· halten|gehalten)`));
+    await expect(page.locator('#stage')).toHaveClass(/held/, { timeout: 8000 });
+    await expect(page.locator('#camPose')).toHaveText(`✓ ${pose} gehalten`);
+    // Auch während der Aufnahme
+    await page.locator('#camSetBtn').click();
+    await page.locator('#camDelay [data-d="0"]').click();
+    await page.locator('#camRecBtn').click();
+    await expect(page.locator('#camRec')).toBeVisible();
+    await expect(page.locator('#camPose')).toBeVisible();
+    await page.waitForTimeout(1500); // sonst ist die Aufnahme unter Last noch leer
+    await page.locator('#camRecBtn').click();
+    await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 90_000 });
+    await expect(page.locator('#recSave')).toBeVisible();
+  });
 });
 
 async function saveSelection1(page) {

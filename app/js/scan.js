@@ -29,12 +29,14 @@ const EXTRA_DIST = 0.45; // gehaltene Pose, die weiter als das von allen Posen w
 const MAX_SUGGESTIONS = 3;
 const SAMPLE_W = 480;
 
-/** Video oder Foto verarbeiten. */
-export async function handleFile(file) {
+/** Video oder Foto verarbeiten. `recorded`: gerade in der App aufgenommen (kann gespeichert werden). */
+export async function handleFile(file, { recorded = false } = {}) {
   if (session.scanning) return;
   $('res').hidden = true;
   $('fine').hidden = true;
   resetSession();
+  session.recorded = recorded ? file : null;
+  $('recSave').hidden = !recorded;
   try {
     if (/^video\//.test(file.type) || /\.(mov|mp4|m4v)$/i.test(file.name)) await scanVideo(file);
     else await addPhoto(file);
@@ -147,7 +149,7 @@ async function scanVideo(file) {
   $('fineR').max = duration;
 
   if (!isReady()) {
-    status('Ohne Posenerkennung: wähle die Bilder mit „Selbst wählen“.', true);
+    status('Ohne Posenerkennung: suche die Bilder mit „Im Video suchen“.', true);
     video.controls = true;
     for (const p of state.poses) pickOf(p);
     session.scanning = false;

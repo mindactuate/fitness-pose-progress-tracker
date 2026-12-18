@@ -13,6 +13,8 @@ export const session = {
   scanning: false,
   /** Objektiv laut Video-Metadaten */
   lens: '',
+  /** In der App aufgenommenes Video (File), bis die Auswahl gespeichert ist; sonst null */
+  recorded: null,
 };
 
 export function resetSession() {

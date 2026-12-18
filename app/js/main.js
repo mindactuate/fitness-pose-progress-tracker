@@ -111,6 +111,6 @@ await reload();
 const poseReady = await initPose();
 // Einmalig: gespeicherte Bilder bekommen die neuen Punkte (Kniemitte, Halsgrube)
 if (poseReady) await upgradePoints((i, n) => status(`Ergänze die neuen Ausrichtungspunkte in gespeicherten Bildern … ${i} von ${n}`));
-status(poseReady ? 'Bereit.' : 'Die Posenerkennung ließ sich nicht laden. Bilder kannst du über „Selbst wählen“ von Hand übernehmen.', !poseReady);
+status(poseReady ? 'Bereit.' : 'Die Posenerkennung ließ sich nicht laden. Bilder kannst du über „Im Video suchen“ von Hand übernehmen.', !poseReady);
 cacheForOffline();
 await takeSharedFile();

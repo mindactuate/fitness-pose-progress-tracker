@@ -53,33 +53,42 @@
     </div>
   </section>
 
-  <section class="card" id="camS" hidden>
-    <h2>Aufnehmen</h2>
-    <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camRec" hidden></div><div id="camFit" hidden></div></div>
-    <div class="row"><button class="go" id="camRecBtn">Aufnahme starten</button><button id="camClose">Schließen</button></div>
-    <div class="row">
-      <label>Selbstauslöser <select id="camDelay"><option value="0">aus</option><option value="5">5 s</option><option value="10" selected>10 s</option></select></label>
-      <button id="camFlip">Kamera wechseln</button>
+  <!-- Aufnahme: eigene Vollbild-Ansicht wie eine Kamera-App -->
+  <section id="camS" class="camview" hidden role="dialog" aria-modal="true" aria-label="Aufnehmen">
+    <div class="camtop">
+      <button id="camClose" class="camicon" aria-label="Kamera schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div class="camstat"><div id="camFit" hidden role="status"></div><div id="camRec" hidden></div></div>
+      <span class="camicon" aria-hidden="true"></span>
     </div>
-    <div class="row" id="ghostRow">
-      <label>Vorlage <select id="ghostSel"></select></label>
-      <label class="rng" id="ghostL"><span>Deckkraft der Vorlage</span><input type="range" id="ghostA" min="10" max="80" value="35"></label>
+    <div class="stagebox" id="stagebox">
+      <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camPose" hidden role="status"></div></div>
     </div>
-    <p class="hint">Handy fest aufstellen, so weit zurückgehen, dass du von Kopf bis Fuß im Bild bist, und dich mit der Vorlage (dein letztes Bild) decken. Dann jede Pose etwa 3 Sekunden halten.</p>
+    <div class="camset" id="camSet" hidden>
+      <label class="camfield" id="ghostRow"><span>Vorlage</span><select id="ghostSel"></select></label>
+      <label class="camfield" id="ghostL"><span>Deckkraft der Vorlage</span><input type="range" id="ghostA" min="10" max="80" value="35"></label>
+      <div class="camfield"><span id="camDelayL">Selbstauslöser</span><div class="seg" id="camDelay" role="radiogroup" aria-labelledby="camDelayL"><button data-d="0" role="radio">Aus</button><button data-d="5" role="radio">5 s</button><button data-d="10" role="radio">10 s</button></div></div>
+      <label class="chk"><input type="checkbox" id="camSound" checked> Ton bei Treffer</label>
+      <p class="camtip">Handy fest aufstellen, mit der Vorlage decken, jede Pose etwa 3 s halten. „Automatisch“: Die Vorlage folgt der Pose, die du machst. Bei Treffer wird der Rahmen grün und es klingt zweimal, nach 3 s Halten dreimal.</p>
+    </div>
+    <div class="camctl">
+      <button id="camSetBtn" class="camside" aria-expanded="false" aria-controls="camSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Einstellungen</span></button>
+      <button id="camRecBtn" class="shutter" aria-label="Aufnahme starten"><i></i><span id="camRecL">Aufnahme starten</span></button>
+      <button id="camFlip" class="camside" aria-label="Kamera wechseln"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg><span>Kamera</span></button>
+    </div>
   </section>
 
   <section class="card" id="res" hidden>
     <h2>Posen in diesem Video</h2>
     <div id="sum" role="status"></div>
-    <p class="hint">Sichere Treffer sind schon ausgewählt. Gelb markierte Posen kurz prüfen: Tippe auf ein Bild, um es zu wählen, oder suche es mit „Selbst wählen“ Bild für Bild im Video.</p>
-    <div class="row"><label>Aufnahmedatum <input type="date" id="date"></label></div>
+    <p class="hint" id="resHint"></p>
+    <div class="row resmeta"><label class="datel">Aufnahmedatum <input type="date" id="date"></label><button id="recSave" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></svg>Video speichern</button></div>
     <div id="poseRows"></div>
     <div id="extraS" class="prow2" hidden>
-      <h3>Weitere gehaltene Posen im Video</h3>
-      <p class="hint">Diese Posen passen zu keiner gespeicherten. Gib einen Namen ein, um sie als neue Pose aufzunehmen.</p>
+      <h3>Weitere gehaltene Posen</h3>
+      <p class="hint">Sie passen zu keiner gespeicherten Pose. Gib einen Namen ein, um eine davon als neue Pose aufzunehmen.</p>
       <div id="extraRows" class="scroll"></div>
     </div>
-    <div class="prow2"><button id="addOwn">+ Weitere Pose selbst im Video wählen</button></div>
+    <div class="pact more"><button id="addOwn">+ Weitere Pose im Video wählen</button></div>
     <div class="savebar"><div class="row"><button class="go" id="saveSel">Auswahl speichern</button><span id="saveMsg" role="status"></span></div></div>
   </section>
 

@@ -6,19 +6,24 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
 
 ## So benutzt du die App
 
-1. **Aufnehmen.** Tippe auf „Jetzt aufnehmen“ und stelle das Handy fest auf.
+1. **Aufnehmen.** Tippe auf „Jetzt aufnehmen“ und stelle das Handy fest auf. Die Kamera öffnet sich im Vollbild: oben Schließen (✕, am Rechner auch Esc) und die Meldung zum Ausschnitt bzw. die Aufnahmezeit, in der Mitte das Kamerabild, unten Einstellungen, Auslöser und Kamera wechseln. Unter „Einstellungen“ wählst du Vorlage, Deckkraft, Selbstauslöser (Aus, 5 s, 10 s) und den Ton bei Treffer; die App merkt sich das für das nächste Mal.
    - Dein letztes Bild liegt halbtransparent als Vorlage über der Kamera. Stell dich so hin, dass du dich damit deckst.
-   - Unten im Bild prüft die App den Ausschnitt: Sie erkennt in der Vorlage, welche Körperteile zu sehen sind (Kopf, Schultern, Hüfte, Knie, Füße), und verlangt dieselben. Endet die Vorlage an den Knien, müssen also keine Füße ins Bild. Außerdem vergleicht sie, wie groß du im Bild bist, und sagt „etwas näher ran“ oder „etwas weiter weg“, wenn es mehr als 10 % abweicht. Passt beides, steht dort „✓ Ausschnitt wie in der Vorlage“. Ohne Vorlage reicht Kopf bis Hüfte.
+   - Oben prüft die App den Ausschnitt: Sie erkennt in der Vorlage, welche Körperteile zu sehen sind (Kopf, Schultern, Hüfte, Knie, Füße), und verlangt dieselben. Endet die Vorlage an den Knien, müssen also keine Füße ins Bild. Außerdem vergleicht sie, wie groß du im Bild bist, und sagt „etwas näher ran“ oder „etwas weiter weg“, wenn es mehr als 10 % abweicht. Passt beides, steht dort „✓ Ausschnitt wie in der Vorlage“. Ohne Vorlage reicht Kopf bis Hüfte.
+   - **Vorlage „automatisch“** (Standard, sobald es gespeicherte Bilder mit erkannter Haltung gibt): Die Vorlage folgt der Pose, die du gerade machst, auch während der Aufnahme. Die App vergleicht dazu gut zweimal pro Sekunde deinen Pose-Fingerabdruck mit den gespeicherten Bildern jeder Pose (wie beim Scan, siehe unten) und legt das letzte Bild der ähnlichsten Pose darüber. Gewechselt wird erst, wenn eine andere Pose zweimal hintereinander besser passt, damit die Vorlage nicht flackert. Unten im Bild steht groß, welche Pose erkannt ist und wie gut sie passt.
+   - **Signal bei Treffer:** Triffst du die Pose der Vorlage, wird der Rahmen grün, es klingt zweimal (und das Handy vibriert, wo der Browser das kann). Hältst du sie 3 Sekunden, wird der Rahmen breiter und es klingt dreimal: Dann kannst du zur nächsten Pose. Den Ton schaltest du unter „Einstellungen“ ab („Ton bei Treffer“), der Rahmen bleibt. Du kannst die Vorlage auch von Hand festlegen; dann meldet die App nur Treffer für diese Pose.
    - Mit dem Selbstauslöser (5 oder 10 s) hast du Zeit, dich hinzustellen.
    - Halte jede Pose etwa 3 Sekunden.
+   - **Video speichern:** Nach der Aufnahme steht neben dem Aufnahmedatum „Video speichern“. Auf dem Handy öffnet sich das Teilen-Menü (dort „Video sichern“), am Rechner wird die Datei heruntergeladen. Das geht, bis du die Auswahl speicherst.
 
    Alternativ lädst du über „Progress-Video wählen“ ein Video oder Foto aus der Galerie. Auf Android geht es auch direkt aus der Galerie: Video teilen → Pose Progress (wenn die App installiert ist).
 
    Der Scan läuft in drei Schritten, die oben in der Statuszeile stehen: „Video öffnen“, „Posen suchen“, „Beste Bilder holen“. Manche Browser auf dem iPhone (Safari, Brave) laden ein Video erst nach einem Tipp. Dann erscheint der Knopf „Video laden“, und nach dem Tipp darauf läuft der Scan von allein weiter.
-2. **Prüfen.** Nach dem Scan zeigt die App pro Pose ihre Vorschläge.
+2. **Prüfen.** Nach dem Scan zeigt die App jede Pose in einer Zeile: links das letzte gespeicherte Bild, daneben Name und Status, darunter die Vorschläge (Zeitpunkt im Video und Übereinstimmung).
    - „✓ sicher“: schon ausgewählt.
-   - „Bitte prüfen“: Tippe auf das passende Bild.
-   - „Nicht gefunden“: Mit „Selbst wählen“ suchst du das Bild im Video, mit ±1 Bild oder ±1 s.
+   - „Bitte prüfen“ (gelb markiert): Tippe auf das passende Bild.
+   - „Nicht gefunden“: eine kurze Zeile ohne Vorschläge.
+   - „Im Video suchen“ (bei jeder Pose) öffnet das Video: seitlich über das Video wischen (ganze Breite = 6 s), am Regler ziehen oder mit ±1 Bild bzw. ±1 s.
+   - „Nicht speichern“ lässt eine Pose diesmal weg; nochmal tippen nimmt wieder den ersten Vorschlag.
 
    Posen, die keiner gespeicherten ähneln, erscheinen als „Weitere gehaltene Posen“. Du kannst sie einer Pose zuordnen oder als neue Pose anlegen.
 3. **Speichern.** „Auswahl speichern“ legt die Bilder mit dem Aufnahmedatum ab. Danach öffnet sich der Vergleich.
@@ -57,9 +62,9 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
 
 Die App ist für aktuelle Versionen von Chrome, Edge, Safari und Firefox gedacht, auf dem Handy wie am Rechner. Automatisch getestet wird sie in Chromium, am Desktop und in der Ansicht eines Pixel 7.
 
-- **Aufnahme:** Die App nimmt MP4, wenn der Browser es aufnehmen kann (Safari, neuere Chrome-Versionen), sonst WebM.
+- **Aufnahme:** Die App nimmt MP4, wenn der Browser es aufnehmen kann (Safari, neuere Chrome-Versionen), sonst WebM. Sie bittet um ein Schlüsselbild pro Sekunde (`videoKeyFrameIntervalDuration`, Chrome). Ohne das setzt Chrome nur alle paar Sekunden eins (im Test alle 5 s), und jeder Sprung bei „Im Video suchen“ muss bis dahin alle Bilder dekodieren; auf dem Handy kam beim Ziehen dann gar kein Bild mehr. Außerdem läuft beim Spulen immer nur ein Sprung, danach geht es direkt zur zuletzt gewählten Stelle.
 - **PNG speichern:** Auf Touch-Geräten öffnet sich das Teilen-Menü, sonst wird die Datei heruntergeladen.
-- **Posenerkennung:** MediaPipe 1.4 braucht WebAssembly mit SIMD, also mindestens Safari 16.4 (iOS 16.4), Chrome 91 oder Firefox 89. Auf älteren Geräten startet die App ohne Erkennung, und die Bilder lassen sich über „Selbst wählen“ von Hand übernehmen.
+- **Posenerkennung:** MediaPipe 1.4 braucht WebAssembly mit SIMD, also mindestens Safari 16.4 (iOS 16.4), Chrome 91 oder Firefox 89. Auf älteren Geräten startet die App ohne Erkennung, und die Bilder lassen sich über „Im Video suchen“ von Hand übernehmen.
 - **Teilen an die App:** nur auf Android mit installierter App (Web Share Target). iOS bietet das für Web-Apps nicht an.
 - **Scan:** Die App spielt das Video stumm im Schnelldurchlauf ab und wertet dabei Bilder aus (`requestVideoFrameCallback`). Ältere Browser ohne diese Funktion springen Bild für Bild durchs Video. Das geht auch, ist aber vor allem auf iOS langsamer.
 
@@ -104,7 +109,7 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `scan.js` | Video abtasten → gehaltene Abschnitte → Vorschläge pro Pose; Fotos |
 | `session.js` | Zustand des aktuellen Videos: Quelle, Auswahl, weitere Posen |
 | `review.js` | Vorschläge anzeigen, Feinauswahl im Video, Speichern |
-| `camera.js` | Aufnahme mit Vorlage, Live-Prüfung, Selbstauslöser, MediaRecorder |
+| `camera.js` | Aufnahme mit Vorlage, Live-Prüfung (Ausschnitt, Pose-Zuordnung, Treffer-Signal), Selbstauslöser, MediaRecorder |
 | `align.js` | Ähnlichkeitstransformation über die Körperpunkte, Zeichnen der Vergleichsbilder |
 | `compare.js` | Vergleichsansicht: Termine, Modi, Regler, Warnungen, PNG-Export |
 | `zoom.js` | Synchroner Zoom im Vergleichsbild: Doppeltippen, Ziehen, zwei Finger, Mausrad |
