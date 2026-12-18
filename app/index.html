@@ -45,7 +45,7 @@
       <label class="drop"><span>Progress-Video wählen<small>iOS bereitet große Videos manchmal einige Sekunden vor</small></span><input type="file" id="file" accept="video/*,image/*"></label>
     </div>
     <div id="scan" hidden>
-      <p id="meta" class="hint"></p>
+      <div class="row" id="metaRow"><p id="meta" class="hint"></p><button id="recSave" hidden>Video speichern</button></div>
       <div class="prog"><i id="bar"></i></div>
       <p id="scanTx" class="hint"></p>
       <button class="go" id="scanUnblock" hidden>Video laden</button>
@@ -55,17 +55,18 @@
 
   <section class="card" id="camS" hidden>
     <h2>Aufnehmen</h2>
-    <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camRec" hidden></div><div id="camFit" hidden></div></div>
+    <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camRec" hidden></div><div id="camFit" hidden></div><div id="camPose" hidden role="status"></div></div>
     <div class="row"><button class="go" id="camRecBtn">Aufnahme starten</button><button id="camClose">Schließen</button></div>
     <div class="row">
       <label>Selbstauslöser <select id="camDelay"><option value="0">aus</option><option value="5">5 s</option><option value="10" selected>10 s</option></select></label>
       <button id="camFlip">Kamera wechseln</button>
+      <label class="chk"><input type="checkbox" id="camSound" checked> Signal bei Treffer</label>
     </div>
     <div class="row" id="ghostRow">
       <label>Vorlage <select id="ghostSel"></select></label>
       <label class="rng" id="ghostL"><span>Deckkraft der Vorlage</span><input type="range" id="ghostA" min="10" max="80" value="35"></label>
     </div>
-    <p class="hint">Handy fest aufstellen, so weit zurückgehen, dass du von Kopf bis Fuß im Bild bist, und dich mit der Vorlage (dein letztes Bild) decken. Dann jede Pose etwa 3 Sekunden halten.</p>
+    <p class="hint">Handy fest aufstellen, so weit zurückgehen, dass du von Kopf bis Fuß im Bild bist, und dich mit der Vorlage (dein letztes Bild) decken. Dann jede Pose etwa 3 Sekunden halten. Bei „automatisch“ wechselt die Vorlage zu der Pose, die du gerade machst. Triffst du sie, wird der Rahmen grün und es klingt zweimal; nach 3 Sekunden Halten dreimal: Dann kommt die nächste Pose.</p>
   </section>
 
   <section class="card" id="res" hidden>

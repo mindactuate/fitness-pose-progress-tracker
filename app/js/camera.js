@@ -1,19 +1,33 @@
-// Aufnahme in der App: Kamera-Vorschau mit halbtransparenter Vorlage (letztes Bild einer Pose),
-// Live-Prüfung des Ausschnitts (dieselben Körperteile und dieselbe Größe wie in der Vorlage),
-// Selbstauslöser mit Signalton.
+// Aufnahme in der App: Kamera-Vorschau mit halbtransparenter Vorlage, Live-Prüfung des Ausschnitts
+// (dieselben Körperteile und dieselbe Größe wie in der Vorlage), Selbstauslöser mit Signalton.
+// Die Vorlage folgt auf Wunsch der Pose, die du gerade machst (nächster Nachbar wie beim Scan),
+// und meldet mit Rahmen und Ton, wenn du sie triffst und lange genug hältst.
 // Die fertige Aufnahme läuft durch denselben Scan wie ein geladenes Video.
 
-import { $, status, esc, isoDay } from './util.js';
-import { state, entriesOf, lastEntryOf, imageUrl, loadImage } from './store.js';
-import { detect, isReady, partsInFrame, torsoInFrame, BODY_PARTS } from './detect.js';
+import { $, status, esc, isoDay, drawScaled, makeCanvas, shareOrDownload } from './util.js';
+import { state, entriesOf, lastEntryOf, examplesOf, imageUrl, loadImage } from './store.js';
+import { detect, isReady, partsInFrame, torsoInFrame, descriptor, distanceToExamples, BODY_PARTS } from './detect.js';
 import { releaseVideo } from './video.js';
 import { session } from './session.js';
 import { handleFile } from './scan.js';
 
 const MAX_SECONDS = 180;
-const FIT_CHECK_MS = 500;
+const LIVE_CHECK_MS = 400;
+const LIVE_W = 480;
+/** Schlüsselbild jede Sekunde: Sonst muss jeder Sprung bei „Selbst wählen“ bis zu 5 s Video dekodieren */
+const KEYFRAME_MS = 1000;
+
+/**
+ * Live-Zuordnung der Pose (Abstände der Fingerabdrücke wie in scan.js):
+ * Die Vorlage wechselt zur ähnlichsten Pose, wenn sie näher als SWITCH ist und das zwei Prüfungen
+ * hintereinander bleibt. „Getroffen“ unter MATCH_ON, erst über MATCH_OFF wieder nicht (kein Flackern).
+ * Nach HOLD_S Sekunden getroffen gilt die Pose als gehalten.
+ */
+export const LIVE = { SWITCH: 0.6, SWITCH_CHECKS: 2, MATCH_ON: 0.4, MATCH_OFF: 0.5, HOLD_S: 3 };
+const AUTO = '*';
 
 const cam = $('cam');
+const liveCanvas = makeCanvas(1, 1);
 let stream = null;
 let facing = 'user';
 let recorder = null;
@@ -21,7 +35,7 @@ let chunks = [];
 let recStart = 0;
 let recTimer = null;
 let countdown = null;
-let fitTimer = null;
+let liveTimer = null;
 let wakeLock = null;
 
 export const canRecord = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.isSecureContext);
@@ -38,19 +52,43 @@ const recordingType = () =>
 
 // ---------- Vorlage
 
+const posesWithImages = () => state.poses.filter((p) => entriesOf(p).length);
+const posesWithExamples = () => state.poses.filter((p) => examplesOf(p).length);
+
+/** Pose, deren letztes Bild gerade als Vorlage liegt ('' = keine). */
+let ghostPose = '';
+/** Von Hand gewählte Vorlage (Wert der Auswahl), bleibt bis zum Neuladen; sonst null */
+let userChoice = null;
+let tracker = null;
+
 function fillTemplates() {
-  const withImages = state.poses.filter((p) => entriesOf(p).length);
-  const sel = $('ghostSel'), current = sel.value;
-  sel.innerHTML = '<option value="">keine</option>' + withImages.map((p) => `<option>${esc(p)}</option>`).join('');
-  sel.value = withImages.includes(current) ? current : withImages[0] || '';
+  const withImages = posesWithImages();
+  const sel = $('ghostSel');
+  const auto = posesWithExamples().length > 0;
+  sel.innerHTML =
+    (auto ? `<option value="${AUTO}">automatisch: passend zur Pose</option>` : '') +
+    '<option value="">keine</option>' +
+    withImages.map((p) => `<option>${esc(p)}</option>`).join('');
+  const valid = userChoice != null && [...sel.options].some((o) => o.value === userChoice);
+  sel.value = valid ? userChoice : auto ? AUTO : withImages[0] || '';
   $('ghostRow').hidden = !withImages.length;
+  tracker = createPoseTracker();
+  setGhost(sel.value === AUTO ? withImages[0] || '' : sel.value);
+  showMatch(null);
+}
+
+function setGhost(pose) {
+  ghostPose = pose;
   updateTemplate();
 }
 
 function updateTemplate() {
-  const e = lastEntryOf($('ghostSel').value);
+  const e = lastEntryOf(ghostPose);
   $('ghost').hidden = $('ghostL').hidden = !e;
-  if (e) $('ghost').src = imageUrl(e);
+  if (e) {
+    const url = imageUrl(e);
+    if ($('ghost').getAttribute('src') !== url) $('ghost').src = url;
+  }
   $('ghost').style.opacity = $('ghostA').value / 100;
   analyseTemplate(e);
 }
@@ -103,6 +141,76 @@ export function fitMessage(lm, tpl, live) {
   return { ok: true, text: `✓ Im Bild: ${range(have)}` };
 }
 
+/**
+ * Verfolgt die Pose über die Live-Prüfungen. `update({dists, auto, current, now})`:
+ *   dists   Map Pose → Abstand des Live-Fingerabdrucks zu ihren Beispielen (leer ohne Person)
+ *   auto    Vorlage folgt der Pose
+ *   current Pose der Vorlage
+ *   now     Zeit in Sekunden
+ * Ergebnis: {pose (Vorlage danach), d (Abstand zu ihr), match, held, events: ['switch'|'match'|'held'|'lost']}.
+ */
+export function createPoseTracker(opts = LIVE) {
+  let pending = null, matched = false, since = 0, heldSent = false;
+  return {
+    update({ dists, auto, current, now }) {
+      const events = [];
+      let pose = current;
+      if (auto && dists.size) {
+        const [best, bd] = [...dists].reduce((a, b) => (b[1] < a[1] ? b : a));
+        const cur = dists.get(current) ?? Infinity;
+        if (best !== current && bd < opts.SWITCH && bd < cur) {
+          pending = pending?.pose === best ? { pose: best, n: pending.n + 1 } : { pose: best, n: 1 };
+          if (pending.n >= opts.SWITCH_CHECKS || !current) {
+            pose = best;
+            pending = null;
+            events.push('switch');
+          }
+        } else pending = null;
+      }
+      const d = dists.get(pose) ?? Infinity;
+      if (events.includes('switch') && matched) {
+        matched = false; // neue Pose: Treffer neu ermitteln
+        events.push('lost');
+      }
+      if (!matched && d < opts.MATCH_ON) {
+        matched = true;
+        since = now;
+        heldSent = false;
+        events.push('match');
+      } else if (matched && !(d < opts.MATCH_OFF)) {
+        matched = false;
+        events.push('lost');
+      }
+      let held = false;
+      if (matched && now - since >= opts.HOLD_S) {
+        held = true;
+        if (!heldSent) {
+          heldSent = true;
+          events.push('held');
+        }
+      }
+      return { pose, d, match: matched, held, since, events };
+    },
+  };
+}
+
+/** Anzeige des Treffers: grüner Rahmen um die Bühne und ein Schild oben rechts. */
+function showMatch(r) {
+  const el = $('camPose');
+  const on = !!(r && ghostPose && isFinite(r.d));
+  el.hidden = !on;
+  $('stage').classList.toggle('match', !!r?.match);
+  $('stage').classList.toggle('held', !!r?.held);
+  if (!on) return;
+  const name = esc(ghostPose);
+  el.className = r.held ? 'held' : r.match ? 'match' : '';
+  el.innerHTML = r.held
+    ? `✓ ${name} gehalten`
+    : r.match
+      ? `✓ ${name} · halten <b>${Math.max(1, Math.ceil(LIVE.HOLD_S - (performance.now() / 1000 - r.since)))}</b>`
+      : `${name} · ${Math.round(Math.max(0, 1 - r.d / LIVE.SWITCH) * 100)} %`;
+}
+
 function layoutStage() {
   const w = cam.videoWidth, h = cam.videoHeight;
   if (!w || !h) return;
@@ -144,6 +252,9 @@ function stopStream() {
 
 async function openCamera() {
   if (session.scanning) return;
+  try {
+    audio().resume(); // Ton im Tipp freischalten (iOS), für die Treffer-Signale
+  } catch {}
   $('res').hidden = $('fine').hidden = $('scan').hidden = true;
   releaseVideo();
   $('camS').hidden = false;
@@ -155,7 +266,7 @@ async function openCamera() {
   } catch {}
   $('camS').scrollIntoView({ block: 'start' });
   status('Kamera bereit.');
-  checkFit();
+  liveCheck();
 }
 
 /** Kamera schließen und alles freigeben. Eine laufende Aufnahme wird verworfen. */
@@ -167,52 +278,85 @@ export function closeCamera() {
   recorder = null;
   clearInterval(recTimer);
   clearInterval(countdown);
-  clearTimeout(fitTimer);
-  countdown = fitTimer = null;
+  clearTimeout(liveTimer);
+  countdown = liveTimer = null;
   stopStream();
-  for (const id of ['camS', 'camCount', 'camRec', 'camFit']) $(id).hidden = true;
+  for (const id of ['camS', 'camCount', 'camRec', 'camFit', 'camPose']) $(id).hidden = true;
+  $('stage').classList.remove('match', 'held');
   try {
     wakeLock?.release();
   } catch {}
   wakeLock = null;
 }
 
-/** Prüft zweimal pro Sekunde den Ausschnitt (nur vor der Aufnahme). */
-async function checkFit() {
-  clearTimeout(fitTimer);
-  fitTimer = null;
+/**
+ * Prüft gut zweimal pro Sekunde, auch während der Aufnahme: welche Pose du machst (Vorlage folgt,
+ * Treffer-Signal) und vor der Aufnahme, ob der Ausschnitt passt.
+ */
+async function liveCheck() {
+  clearTimeout(liveTimer);
+  liveTimer = null;
   if ($('camS').hidden || !stream) return;
-  if (isReady() && !recorder && !countdown && cam.videoWidth) {
+  if (isReady() && cam.videoWidth) {
     let lm = null;
     try {
-      lm = await detect(cam);
+      lm = await detect(drawScaled(cam, LIVE_W, liveCanvas));
     } catch {}
     if ($('camS').hidden) return;
+
+    // Welche Pose? Abstand zu den gespeicherten Beispielen jeder Pose
+    const dists = new Map();
+    if (lm) {
+      const d = descriptor(lm);
+      for (const p of posesWithExamples()) dists.set(p, distanceToExamples(d, examplesOf(p)));
+    }
+    const auto = $('ghostSel').value === AUTO;
+    const r = tracker.update({ dists, auto, current: ghostPose, now: performance.now() / 1000 });
+    if (r.pose !== ghostPose) setGhost(r.pose);
+    const quiet = !!countdown; // der Selbstauslöser piept selbst
+    if (!quiet && $('camSound').checked) {
+      if (r.events.includes('match')) chime([660, 990]);
+      if (r.events.includes('held')) chime([990, 1320, 1760]);
+    }
+    if (r.events.includes('match') && navigator.vibrate && $('camSound').checked) {
+      try {
+        navigator.vibrate(60);
+      } catch {}
+    }
+    showMatch(lm ? r : null);
+
+    // Ausschnitt nur vor der Aufnahme (währenddessen steht dort die Aufnahmezeit)
     const el = $('camFit');
-    el.hidden = false;
-    const W = cam.videoWidth, H = cam.videoHeight;
-    const tpl = !$('ghost').hidden && template?.parts ? { ...template, scale: shownScale(template.W, template.H) } : null;
-    const msg = lm ? fitMessage(lm, tpl, { torso: torsoInFrame(lm, W, H) * H, scale: shownScale(W, H) }) : null;
-    el.className = msg?.ok ? 'ok' : '';
-    el.textContent = msg ? msg.text : 'Keine Person erkannt';
+    if (!recorder && !countdown) {
+      el.hidden = false;
+      const W = cam.videoWidth, H = cam.videoHeight;
+      const tpl = !$('ghost').hidden && template?.parts ? { ...template, scale: shownScale(template.W, template.H) } : null;
+      const msg = lm ? fitMessage(lm, tpl, { torso: torsoInFrame(lm, W, H) * H, scale: shownScale(W, H) }) : null;
+      el.className = msg?.ok ? 'ok' : '';
+      el.textContent = msg ? msg.text : 'Keine Person erkannt';
+    }
   }
-  fitTimer = setTimeout(checkFit, FIT_CHECK_MS);
+  liveTimer = setTimeout(liveCheck, LIVE_CHECK_MS);
 }
 
 // ---------- Ton
 
 let audioCtx = null;
 const audio = () => audioCtx || (audioCtx = new (window.AudioContext || window.webkitAudioContext)());
-function beep(freq = 880, ms = 180) {
+function beep(freq = 880, ms = 180, at = 0) {
   try {
     const C = audio(), o = C.createOscillator(), g = C.createGain();
+    const t0 = C.currentTime + at;
     o.frequency.value = freq;
-    g.gain.value = 0.15;
+    g.gain.setValueAtTime(0.15, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + ms / 1000);
     o.connect(g).connect(C.destination);
-    o.start();
-    o.stop(C.currentTime + ms / 1000);
+    o.start(t0);
+    o.stop(t0 + ms / 1000);
   } catch {}
 }
+/** Kurze aufsteigende Tonfolge: zwei Töne = getroffen, drei = gehalten. */
+const chime = (freqs) => freqs.forEach((f, i) => beep(f, 140, i * 0.11));
 
 // ---------- Aufnahme
 
@@ -257,8 +401,9 @@ function onRecordButton() {
 
 function startRecording() {
   const type = recordingType();
+  const opts = { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8e6, videoKeyFrameIntervalDuration: KEYFRAME_MS };
   try {
-    recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8e6 });
+    recorder = new MediaRecorder(stream, opts);
   } catch {
     try {
       recorder = new MediaRecorder(stream);
@@ -286,6 +431,9 @@ function startRecording() {
   status('Aufnahme läuft. Halte jede Pose etwa 3 Sekunden.');
 }
 
+/** Dateiname mit Datum und Uhrzeit, z. B. Aufnahme-2026-12-18-0915.mp4 */
+const recordingName = (d, ext) => `Aufnahme-${isoDay(d)}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.${ext}`;
+
 async function finishRecording() {
   clearInterval(recTimer);
   const type = (recorder?.mimeType || recordingType() || 'video/webm').split(';')[0];
@@ -298,7 +446,8 @@ async function finishRecording() {
     return;
   }
   const ext = type.includes('mp4') ? 'mp4' : 'webm';
-  await handleFile(new File([blob], `Aufnahme-${isoDay(new Date())}.${ext}`, { type, lastModified: Date.now() }));
+  const now = new Date();
+  await handleFile(new File([blob], recordingName(now, ext), { type, lastModified: now.getTime() }), { recorded: true });
 }
 
 // ---------- Ereignisse
@@ -315,8 +464,20 @@ export function initCamera() {
     await startStream();
   });
   $('camRecBtn').addEventListener('click', onRecordButton);
-  $('ghostSel').addEventListener('change', updateTemplate);
+  $('ghostSel').addEventListener('change', () => {
+    tracker = createPoseTracker();
+    const v = (userChoice = $('ghostSel').value);
+    setGhost(v === AUTO ? ghostPose || posesWithImages()[0] || '' : v);
+    showMatch(null);
+  });
   $('ghostA').addEventListener('input', updateTemplate);
+  // Aufnahme sichern: auf dem Handy über das Teilen-Menü („Video sichern“), sonst als Download
+  $('recSave').addEventListener('click', async () => {
+    const f = session.recorded;
+    if (!f) return;
+    const ok = await shareOrDownload(f.name, f);
+    status(ok ? `Video „${f.name}“ gespeichert.` : 'Das Video ließ sich hier nicht speichern.', !ok);
+  });
   cam.addEventListener('loadedmetadata', layoutStage);
   cam.addEventListener('resize', layoutStage);
 }

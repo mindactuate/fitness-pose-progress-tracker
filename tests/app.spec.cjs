@@ -170,6 +170,17 @@ test('Aufnahme in der App mit Kamera wird gescannt und gibt die Kamera frei', as
   await expect(page.locator('#camS')).toBeHidden();
   expect(await page.$eval('#cam', (v) => v.srcObject)).toBeNull();
   await expect(page.locator('#res')).toBeVisible();
+  // Die Aufnahme lässt sich als Video sichern (am Rechner als Download)
+  await expect(page.locator('#recSave')).toBeVisible();
+  if (test.info().project.name === 'desktop') {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#recSave').click()]);
+    expect(download.suggestedFilename()).toMatch(/^Aufnahme-\d{4}-\d\d-\d\d-\d{4}\.(mp4|webm)$/);
+    await expect(page.locator('#st')).toContainText('gespeichert');
+  }
+  // Ein Video aus der Galerie bietet das nicht an
+  await page.setInputFiles('#file', path.join(__dirname, 'media/testbild-25fps.mp4'));
+  await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 60_000 });
+  await expect(page.locator('#recSave')).toBeHidden();
 });
 
 test('auf dem Handy läuft keine Ansicht seitlich über', async ({ page }, info) => {
@@ -211,6 +222,106 @@ test('Bildrate kommt aus der Videodatei: ±1 Bild springt genau ein Bild weiter 
   await expect(page.locator('#fineT')).toHaveText('1,10 s');
   await page.locator('[data-step="-f"]').click();
   await expect(page.locator('#fineT')).toHaveText('1,06 s');
+});
+
+test('Bild selbst wählen: Ziehen am Regler und Wischen auf dem Video spulen, ohne hängen zu bleiben', async ({ page }) => {
+  await openApp(page);
+  await page.setInputFiles('#file', path.join(__dirname, 'media/testbild-25fps.mp4'));
+  await expect(page.locator('#st')).toHaveText('Fertig. Prüfe die Vorschläge.', { timeout: 60_000 });
+  await page.locator('#poseRows [data-own]').first().click();
+  await expect(page.locator('#fine')).toBeVisible();
+  const at = () => page.$eval('#vid', (v) => v.currentTime);
+  // Viele Positionen schnell hintereinander, wie beim Ziehen: Am Ende steht das Video an der letzten
+  await page.$eval('#fineR', (r) => {
+    for (let i = 1; i <= 40; i++) {
+      r.value = (i / 40) * 1.5;
+      r.dispatchEvent(new Event('input'));
+    }
+  });
+  await expect(page.locator('#fineT')).toHaveText('1,50 s');
+  await expect.poll(at).toBeCloseTo(1.5, 2);
+  expect(await page.$eval('#fineR', (r) => +r.value)).toBeCloseTo(1.5, 2);
+  // Seitlich über das Video wischen: ganze Breite = 6 s (höchstens die Länge des Videos, hier 3 s),
+  // also halbe Breite nach links = 1,5 s zurück
+  await page.$eval('#fineR', (r) => {
+    r.value = 2;
+    r.dispatchEvent(new Event('input'));
+  });
+  await expect.poll(at).toBeCloseTo(2, 2);
+  const box = await page.locator('#vslot').boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.75, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.25, y, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator('#fineT')).toHaveText('0,50 s');
+  await expect.poll(at).toBeCloseTo(0.5, 2);
+  // Das gewählte Bild ist das, an dem das Video steht
+  await page.locator('#fineTake').click();
+  await expect(page.locator('#poseRows .tile.sel span').first()).toContainText('0,50 s');
+});
+
+test('Aufnahme: Vorlage folgt der Pose und meldet Treffer und Halten', async ({ page }) => {
+  await openApp(page);
+  const r = await page.evaluate(async () => {
+    const { createPoseTracker } = await import(new URL('js/camera.js', location.href).href);
+    const t = createPoseTracker();
+    let current = 'A';
+    const step = (dists, now, auto = true) => {
+      const res = t.update({ dists: new Map(Object.entries(dists)), auto, current, now });
+      current = res.pose;
+      return { pose: res.pose, match: res.match, held: res.held, events: res.events };
+    };
+    return [
+      step({ A: 0.7, B: 0.3 }, 0), // B ist näher, aber erst einmal: noch kein Wechsel
+      step({ A: 0.7, B: 0.3 }, 0.4), // zweimal hintereinander: Wechsel zu B, und gleich getroffen
+      step({ A: 0.7, B: 0.45 }, 1), // knapp darüber: bleibt getroffen (kein Flackern)
+      step({ A: 0.7, B: 0.3 }, 3.5), // 3 s getroffen: gehalten
+      step({ A: 0.7, B: 0.3 }, 4), // „gehalten“ nur einmal melden
+      step({ A: 0.7, B: 0.55 }, 4.4), // weg von der Pose
+      step({ A: 0.8, B: 0.9 }, 5), // nichts passt: Vorlage bleibt
+      step({ A: 0.3, B: 0.9 }, 6, false), // von Hand gewählt: kein Wechsel zu A
+      step({}, 7), // keine Person
+    ];
+  });
+  expect(r[0]).toEqual({ pose: 'A', match: false, held: false, events: [] });
+  expect(r[1]).toEqual({ pose: 'B', match: true, held: false, events: ['switch', 'match'] });
+  expect(r[2]).toEqual({ pose: 'B', match: true, held: false, events: [] });
+  expect(r[3]).toEqual({ pose: 'B', match: true, held: true, events: ['held'] });
+  expect(r[4]).toEqual({ pose: 'B', match: true, held: true, events: [] });
+  expect(r[5]).toEqual({ pose: 'B', match: false, held: false, events: ['lost'] });
+  expect(r[6].pose).toBe('B');
+  expect(r[7]).toEqual({ pose: 'B', match: false, held: false, events: [] });
+  expect(r[8]).toEqual({ pose: 'B', match: false, held: false, events: [] });
+});
+
+test('Aufnahme: Vorlage steht auf „automatisch“, sobald es Bilder mit erkannter Haltung gibt', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Vorne', '#557799');
+  await saveSelection(page);
+  await page.locator('[data-v=add]').click();
+  // Synthetisches Bild ohne Person: kein Fingerabdruck, also nichts zuzuordnen, die Pose steht zur Wahl
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#ghost')).toBeVisible();
+  expect(await page.$$eval('#ghostSel option', (o) => o.map((x) => x.value))).toEqual(['', 'Vorne']);
+  await expect(page.locator('#ghostSel')).toHaveValue('Vorne');
+  await page.locator('#camClose').click();
+  // Mit Fingerabdruck (wie bei einem echten Bild) steht die Vorlage auf „automatisch“
+  await page.evaluate(async () => {
+    const store = await import(new URL('js/store.js', location.href).href);
+    const e = store.state.entries[0];
+    await store.putEntry({ ...e, desc: Array(23).fill(0.1) });
+    await store.reload();
+  });
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#ghostSel')).toHaveValue('*');
+  await expect(page.locator('#ghost')).toBeVisible();
+  await expect(page.locator('#camSound')).toBeChecked();
+  // Keine Person vor der Kamera: kein Treffer-Schild, kein grüner Rahmen
+  await expect(page.locator('#camFit')).toHaveText('Keine Person erkannt');
+  await expect(page.locator('#camPose')).toBeHidden();
+  await expect(page.locator('#stage')).not.toHaveClass(/match/);
+  await page.locator('#camClose').click();
 });
 
 test('Pose umbenennen, während Vorschläge offen sind: die Auswahl zieht mit', async ({ page }) => {

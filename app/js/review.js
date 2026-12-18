@@ -93,6 +93,7 @@ let fineFor = null;
 function openFine(target) {
   if (!session.source || session.source.image) return;
   placeVideo('fine');
+  video.controls = false; // gespult wird mit Wischen und Regler; die eingebauten Knöpfe kämen dem in die Quere
   fineFor = target;
   $('fine').hidden = false;
   $('fineNameRow').hidden = !target.isNew;
@@ -106,14 +107,69 @@ function openFine(target) {
 function closeFine() {
   $('fine').hidden = true;
   fineFor = null;
+  swipe = scrub.target = null;
   placeVideo('scan');
+  video.controls = true;
 }
 
 function updateFine() {
   const t = video.currentTime || 0;
   $('fineT').textContent = fmtSeconds(t);
-  $('fineR').value = t;
+  if (scrub.target == null) $('fineR').value = t; // beim Ziehen nicht unter dem Finger zurückspringen
 }
+
+// ---------- Spulen (Regler und Wischen auf dem Video)
+
+/**
+ * Beim Ziehen kommen viel mehr Positionen, als das Video anspringen kann. Jeder neue Sprung bricht
+ * den vorigen ab, und auf dem Handy erscheint dann gar kein Bild mehr. Deshalb läuft immer nur ein
+ * Sprung; ist er fertig, geht es direkt zur zuletzt gewünschten Stelle.
+ */
+const scrub = { target: null, busy: false, timer: 0 };
+/** Einmal über die ganze Breite des Videos wischen = so viele Sekunden */
+const SWIPE_SECONDS = 6;
+
+export function scrubTo(t) {
+  if (!session.source) return;
+  t = Math.max(0, Math.min(session.source.duration - 0.001, t));
+  scrub.target = t;
+  $('fineT').textContent = fmtSeconds(t);
+  $('fineR').value = t;
+  if (!scrub.busy) jump();
+}
+
+function jump() {
+  scrub.busy = true;
+  video.currentTime = scrub.target;
+  clearTimeout(scrub.timer);
+  scrub.timer = setTimeout(scrubDone, 1500); // manche Browser melden „seeked“ nicht
+}
+
+function scrubDone() {
+  if (!scrub.busy) return;
+  if (scrub.target != null && Math.abs(video.currentTime - scrub.target) > 1e-4) return jump();
+  clearTimeout(scrub.timer);
+  scrub.busy = false;
+  scrub.target = null;
+  updateFine();
+}
+
+let swipe = null;
+function onSwipeStart(e) {
+  if (!fineFor || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  swipe = { x: e.clientX, t: scrub.target ?? video.currentTime ?? 0, id: e.pointerId };
+  try {
+    $('vslot').setPointerCapture(e.pointerId);
+  } catch {}
+}
+function onSwipeMove(e) {
+  if (!swipe || e.pointerId !== swipe.id) return;
+  const w = $('vslot').clientWidth || 1;
+  const span = Math.min(SWIPE_SECONDS, session.source?.duration || SWIPE_SECONDS);
+  scrubTo(swipe.t + ((e.clientX - swipe.x) / w) * span);
+  e.preventDefault();
+}
+const onSwipeEnd = () => (swipe = null);
 
 async function takeFine() {
   if (!fineFor) return;
@@ -129,7 +185,7 @@ async function takeFine() {
   }
   $('fineTake').disabled = true;
   status('Übernehme Bild …');
-  const c = await captureFrame(video.currentTime, session.source.duration, false);
+  const c = await captureFrame(scrub.target ?? video.currentTime, session.source.duration, false);
   c.custom = true;
   c.score = 0;
   const P = pickOf(name);
@@ -193,7 +249,7 @@ async function saveSelection() {
   $('saveMsg').textContent = '';
   $('res').hidden = $('scan').hidden = $('fine').hidden = true;
   resetSession();
-  session.source = null;
+  session.source = session.recorded = null;
   releaseVideo();
   await reload();
   emit('compare:focus', { pose: take[0][0] });
@@ -242,22 +298,22 @@ export function initReview() {
     status(`Pose „${name}“ angelegt.`);
   });
 
-  $('fineR').addEventListener('input', (e) => {
-    video.currentTime = +e.target.value;
-    $('fineT').textContent = fmtSeconds(+e.target.value);
-  });
+  $('fineR').addEventListener('input', (e) => scrubTo(+e.target.value));
+  const slot = $('vslot');
+  slot.addEventListener('pointerdown', onSwipeStart);
+  slot.addEventListener('pointermove', onSwipeMove);
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) slot.addEventListener(ev, onSwipeEnd);
   document.querySelectorAll('[data-step]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      const now = video.currentTime || 0;
+    b.addEventListener('click', () => {
+      const now = scrub.target ?? video.currentTime ?? 0;
       const step = b.dataset.step;
       // ±1 Bild: genau ein Videobild weiter, in der Mitte des Bildes (sonst landet man je nach
       // Browser auf dem vorherigen); ±1 s: eine Sekunde
       const t = step.endsWith('f') ? frameTime(now, step[0] === '+' ? 1 : -1) : now + (step[0] === '+' ? 1 : -1);
-      await seek(Math.max(0, Math.min(session.source.duration - 0.001, t)));
-      updateFine();
+      scrubTo(t);
     }),
   );
-  video.addEventListener('seeked', updateFine);
+  video.addEventListener('seeked', () => (scrub.busy ? scrubDone() : updateFine()));
   $('fineCancel').addEventListener('click', closeFine);
   $('fineTake').addEventListener('click', takeFine);
   $('addOwn').addEventListener('click', () => openFine({ isNew: true }));

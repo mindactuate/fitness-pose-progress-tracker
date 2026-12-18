@@ -66,6 +66,35 @@
   color: #fff;
 }
 #camFit.ok { background: rgba(22, 160, 106, .85); }
+/* Live-Zuordnung: Schild oben rechts, grüner Rahmen bei Treffer, kräftiger, wenn gehalten */
+#camPose {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  max-width: calc(100% - 110px);
+  font: 600 14px Inter, sans-serif;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, .6);
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+#camPose.match, #camPose.held { background: var(--green); }
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 0 solid var(--green);
+  border-radius: inherit;
+  pointer-events: none;
+  transition: border-width .15s;
+}
+.stage.match::after { border-width: 6px; }
+.stage.held::after { border-width: 12px; }
+@media (prefers-reduced-motion: reduce) { .stage::after { transition: none; } }
 
 /* Vorschläge je Pose */
 #sum { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-weight: 600; margin: 8px 0; }
@@ -108,7 +137,13 @@
 .savebar .row { margin: 0; }
 #saveMsg { font-weight: 600; }
 
-/* Bild selbst wählen */
+/* Aufgenommenes Video sichern */
+#metaRow { margin: 0; }
+#metaRow #meta { flex: 1 1 220px; margin: 0; }
+
+/* Bild selbst wählen: auf dem Video seitlich wischen spult, senkrecht scrollt weiter die Seite */
+#vslot { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+#fineR { touch-action: none; }
 #fineName { flex: 1 1 220px; }
 #fine .rng { margin-top: 8px; }
 .stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
