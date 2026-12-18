@@ -57,20 +57,45 @@ const posesWithExamples = () => state.poses.filter((p) => examplesOf(p).length);
 
 /** Pose, deren letztes Bild gerade als Vorlage liegt ('' = keine). */
 let ghostPose = '';
-/** Von Hand gewählte Vorlage (Wert der Auswahl), bleibt bis zum Neuladen; sonst null */
-let userChoice = null;
 let tracker = null;
+
+// ---------- Einstellungen (bleiben im Browser gespeichert)
+
+const PREFS_KEY = 'pp-camera';
+/** delay: Selbstauslöser in s · sound: Ton bei Treffer · opacity: Deckkraft der Vorlage in % · choice: von Hand gewählte Vorlage oder null */
+const prefs = { delay: 10, sound: true, opacity: 35, choice: null };
+try {
+  Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'));
+} catch {}
+function savePrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {}
+}
+
+function showDelay() {
+  for (const b of $('camDelay').querySelectorAll('button')) {
+    const on = +b.dataset.d === prefs.delay;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on);
+  }
+}
+
+function toggleSettings(open = $('camSet').hidden) {
+  $('camSet').hidden = !open;
+  $('camSetBtn').setAttribute('aria-expanded', open);
+}
 
 function fillTemplates() {
   const withImages = posesWithImages();
   const sel = $('ghostSel');
   const auto = posesWithExamples().length > 0;
   sel.innerHTML =
-    (auto ? `<option value="${AUTO}">automatisch: passend zur Pose</option>` : '') +
+    (auto ? `<option value="${AUTO}">Automatisch</option>` : '') +
     '<option value="">keine</option>' +
     withImages.map((p) => `<option>${esc(p)}</option>`).join('');
-  const valid = userChoice != null && [...sel.options].some((o) => o.value === userChoice);
-  sel.value = valid ? userChoice : auto ? AUTO : withImages[0] || '';
+  const valid = prefs.choice != null && [...sel.options].some((o) => o.value === prefs.choice);
+  sel.value = valid ? prefs.choice : auto ? AUTO : withImages[0] || '';
   $('ghostRow').hidden = !withImages.length;
   tracker = createPoseTracker();
   setGhost(sel.value === AUTO ? withImages[0] || '' : sel.value);
@@ -213,14 +238,16 @@ function showMatch(r) {
   el.innerHTML = `${r.match ? '<span>✓ </span>' : ''}<span class="n">${name}</span><span>${state}</span>`;
 }
 
+/** Kamerabild so groß wie der Platz zwischen den Leisten erlaubt, im Seitenverhältnis der Kamera. */
 function layoutStage() {
-  const w = cam.videoWidth, h = cam.videoHeight;
-  if (!w || !h) return;
-  const stage = $('stage');
-  stage.style.aspectRatio = `${w}/${h}`;
-  // So hoch wie möglich, aber Navigation und Aufnahme-Knopf müssen daneben auf den Bildschirm passen
-  stage.style.width = `min(100%, calc(min(58vh, 100svh - 230px) * ${w / h}))`;
+  const w = cam.videoWidth || 9, h = cam.videoHeight || 16;
+  const box = $('stagebox').getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const k = Math.min(box.width / w, box.height / h);
+  $('stage').style.width = `${Math.floor(w * k)}px`;
+  $('stage').style.height = `${Math.floor(h * k)}px`;
 }
+const stageObserver = window.ResizeObserver ? new ResizeObserver(layoutStage) : null;
 
 // ---------- Kamera
 
@@ -260,13 +287,20 @@ async function openCamera() {
   $('res').hidden = $('fine').hidden = $('scan').hidden = true;
   releaseVideo();
   $('camS').hidden = false;
+  document.body.classList.add('camon');
+  toggleSettings(false);
+  showDelay();
+  $('camSound').checked = prefs.sound;
+  $('ghostA').value = prefs.opacity;
   fillTemplates();
-  setRecordingUi(false);
+  setRecordingUi('idle');
+  layoutStage();
+  stageObserver?.observe($('stagebox'));
+  $('camRecBtn').focus();
   if (!(await startStream())) return;
   try {
     wakeLock = await navigator.wakeLock?.request?.('screen'); // Bildschirm bleibt an
   } catch {}
-  $('camS').scrollIntoView({ block: 'start' });
   status('Kamera bereit.');
   liveCheck();
 }
@@ -283,8 +317,12 @@ export function closeCamera() {
   clearTimeout(liveTimer);
   countdown = liveTimer = null;
   stopStream();
+  const wasOpen = !$('camS').hidden;
   for (const id of ['camS', 'camCount', 'camRec', 'camFit', 'camPose']) $(id).hidden = true;
   $('stage').classList.remove('match', 'held');
+  document.body.classList.remove('camon');
+  stageObserver?.disconnect();
+  if (wasOpen) $('camOpen').focus({ preventScroll: true });
   try {
     wakeLock?.release();
   } catch {}
@@ -362,9 +400,16 @@ const chime = (freqs) => freqs.forEach((f, i) => beep(f, 140, i * 0.11));
 
 // ---------- Aufnahme
 
-function setRecordingUi(on) {
-  $('camRecBtn').textContent = on ? 'Stoppen und auswerten' : 'Aufnahme starten';
-  $('camFlip').disabled = $('camDelay').disabled = on;
+/** Auslöser und Leisten je nach Zustand: 'idle' (bereit), 'count' (Selbstauslöser läuft), 'rec' (Aufnahme). */
+const SHUTTER = { idle: 'Aufnahme starten', count: 'Abbrechen', rec: 'Stoppen und auswerten' };
+function setRecordingUi(mode) {
+  const b = $('camRecBtn');
+  $('camRecL').textContent = SHUTTER[mode];
+  b.setAttribute('aria-label', SHUTTER[mode]);
+  b.classList.toggle('rec', mode === 'rec');
+  b.classList.toggle('wait', mode === 'count');
+  $('camFlip').disabled = $('camSetBtn').disabled = mode !== 'idle';
+  if (mode !== 'idle') toggleSettings(false);
 }
 
 function onRecordButton() {
@@ -372,7 +417,7 @@ function onRecordButton() {
     clearInterval(countdown);
     countdown = null;
     $('camCount').hidden = true;
-    setRecordingUi(false);
+    setRecordingUi('idle');
     status('Selbstauslöser abgebrochen.');
     return;
   }
@@ -381,12 +426,12 @@ function onRecordButton() {
   try {
     audio().resume(); // Ton im Klick freischalten (iOS)
   } catch {}
-  let n = +$('camDelay').value;
+  let n = prefs.delay;
   if (!n) return startRecording();
   $('camFit').hidden = true;
   $('camCount').hidden = false;
   $('camCount').textContent = n;
-  $('camRecBtn').textContent = 'Abbrechen';
+  setRecordingUi('count');
   countdown = setInterval(() => {
     n--;
     if (n > 0) {
@@ -422,7 +467,7 @@ function startRecording() {
   beep(1040, 300);
   $('camFit').hidden = true;
   $('camRec').hidden = false;
-  setRecordingUi(true);
+  setRecordingUi('rec');
   const tick = () => {
     const t = Math.floor((performance.now() - recStart) / 1000);
     $('camRec').textContent = `● ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -466,13 +511,38 @@ export function initCamera() {
     await startStream();
   });
   $('camRecBtn').addEventListener('click', onRecordButton);
+  $('camSetBtn').addEventListener('click', () => toggleSettings());
+  $('camDelay').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-d]')?.dataset.d;
+    if (d == null) return;
+    prefs.delay = +d;
+    savePrefs();
+    showDelay();
+  });
+  $('camSound').addEventListener('change', () => {
+    prefs.sound = $('camSound').checked;
+    savePrefs();
+  });
+  // Esc schließt erst die Einstellungen, dann die Kamera (nicht während einer Aufnahme)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || $('camS').hidden) return;
+    if (!$('camSet').hidden) return toggleSettings(false);
+    if (recorder || countdown) return;
+    closeCamera();
+    status('Bereit.');
+  });
   $('ghostSel').addEventListener('change', () => {
     tracker = createPoseTracker();
-    const v = (userChoice = $('ghostSel').value);
+    const v = (prefs.choice = $('ghostSel').value);
+    savePrefs();
     setGhost(v === AUTO ? ghostPose || posesWithImages()[0] || '' : v);
     showMatch(null);
   });
-  $('ghostA').addEventListener('input', updateTemplate);
+  $('ghostA').addEventListener('input', () => {
+    prefs.opacity = +$('ghostA').value;
+    savePrefs();
+    updateTemplate();
+  });
   // Aufnahme sichern: auf dem Handy über das Teilen-Menü („Video sichern“), sonst als Download
   $('recSave').addEventListener('click', async () => {
     const f = session.recorded;
@@ -480,6 +550,7 @@ export function initCamera() {
     const ok = await shareOrDownload(f.name, f);
     status(ok ? `Video „${f.name}“ gespeichert.` : 'Das Video ließ sich hier nicht speichern.', !ok);
   });
+  addEventListener('resize', () => !$('camS').hidden && layoutStage());
   cam.addEventListener('loadedmetadata', layoutStage);
   cam.addEventListener('resize', layoutStage);
 }

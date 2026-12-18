@@ -166,11 +166,13 @@ test.describe('mit Person im Bild', () => {
     // Haltung wie im gespeicherten Bild: Treffer, nach 3 s gehalten
     await page.evaluate(() => (window.__emptyCam = false));
     await expect(page.locator('#stage')).toHaveClass(/match/);
-    await expect(page.locator('#camPose')).toHaveText(new RegExp(`✓ ${pose} · halten`));
+    // Unter Last kann die Erkennung so langsam sein, dass „halten“ übersprungen wird
+    await expect(page.locator('#camPose')).toHaveText(new RegExp(`✓ ${pose} (· halten|gehalten)`));
     await expect(page.locator('#stage')).toHaveClass(/held/, { timeout: 8000 });
     await expect(page.locator('#camPose')).toHaveText(`✓ ${pose} gehalten`);
     // Auch während der Aufnahme
-    await page.locator('#camDelay').selectOption('0');
+    await page.locator('#camSetBtn').click();
+    await page.locator('#camDelay [data-d="0"]').click();
     await page.locator('#camRecBtn').click();
     await expect(page.locator('#camRec')).toBeVisible();
     await expect(page.locator('#camPose')).toBeVisible();

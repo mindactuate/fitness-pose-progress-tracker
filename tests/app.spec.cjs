@@ -160,7 +160,8 @@ test('Aufnahme in der App mit Kamera wird gescannt und gibt die Kamera frei', as
   await expect(page.locator('#camS')).toBeVisible();
   await expect(page.locator('#camFit')).toBeVisible();
   await expect(page.locator('#camFit')).toHaveText('Keine Person erkannt');
-  await page.locator('#camDelay').selectOption('0');
+  await page.locator('#camSetBtn').click();
+  await page.locator('#camDelay [data-d="0"]').click();
   await page.locator('#camRecBtn').click();
   await expect(page.locator('#camRec')).toBeVisible();
   await page.waitForTimeout(2500);
@@ -200,6 +201,16 @@ test('auf dem Handy läuft keine Ansicht seitlich über', async ({ page }, info)
   expect(await overflow(), 'Editor').toBe(0);
   await page.locator('[data-v=data]').click();
   expect(await overflow(), 'Posen & Daten').toBe(0);
+  // Kamera: Vollbild, alles auf dem Bildschirm, nichts läuft über
+  await page.locator('[data-v=add]').click();
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#camS')).toBeVisible();
+  await page.locator('#camSetBtn').click();
+  expect(await overflow(), 'Kamera').toBe(0);
+  for (const sel of ['#camClose', '#stage', '#camRecBtn', '#camSetBtn', '#camFlip', '#ghostSel', '#camDelay', '#camSound']) {
+    await expect(page.locator(sel), sel).toBeInViewport({ ratio: 1 });
+  }
+  await page.locator('#camClose').click();
   // Die drei Reiter bleiben in einer Zeile
   const tops = await page.$$eval('nav .seg button', (b) => b.map((x) => x.getBoundingClientRect().top));
   expect(new Set(tops).size).toBe(1);
@@ -259,6 +270,48 @@ test('Bild selbst wählen: Ziehen am Regler und Wischen auf dem Video spulen, oh
   // Das gewählte Bild ist das, an dem das Video steht
   await page.locator('#fineTake').click();
   await expect(page.locator('#poseRows .tile.sel span').first()).toContainText('0,50 s');
+});
+
+test('Kamera: Vollbild, Einstellungen klappen auf und bleiben gespeichert, Esc schließt', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#camS')).toBeVisible();
+  // Die Seite darunter scrollt nicht mit
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
+  // Das Kamerabild füllt den Platz zwischen den Leisten (Breite oder Höhe)
+  const [stage, box] = await Promise.all([page.locator('#stage').boundingBox(), page.locator('#stagebox').boundingBox()]);
+  expect(Math.max(stage.width / box.width, stage.height / box.height)).toBeGreaterThan(0.98);
+  await expect(page.locator('#camSet')).toBeHidden();
+  await page.locator('#camSetBtn').click();
+  await expect(page.locator('#camSetBtn')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#camDelay [data-d="10"]')).toHaveClass(/on/);
+  await page.locator('#camDelay [data-d="5"]').click();
+  await page.locator('#camSound').uncheck();
+  // Esc schließt erst die Einstellungen, dann die Kamera
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#camSet')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#camS')).toBeHidden();
+  expect(await page.$eval('#cam', (v) => v.srcObject)).toBeNull();
+  // Nach dem Neuladen sind die Einstellungen noch da
+  await page.reload();
+  await expect(page.locator('#st')).toHaveText('Bereit.', { timeout: 60_000 });
+  await page.locator('#camOpen').click();
+  await page.locator('#camSetBtn').click();
+  await expect(page.locator('#camDelay [data-d="5"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#camSound')).not.toBeChecked();
+  // Selbstauslöser: Auslöser wird zu „Abbrechen“, Einstellungen zu
+  await page.locator('#camRecBtn').click();
+  await expect(page.locator('#camSet')).toBeHidden();
+  await expect(page.locator('#camRecBtn')).toHaveAttribute('aria-label', 'Abbrechen');
+  await expect(page.locator('#camCount')).toBeVisible();
+  await expect(page.locator('#camSetBtn')).toBeDisabled();
+  await page.keyboard.press('Escape'); // läuft der Selbstauslöser, bleibt die Kamera offen
+  await expect(page.locator('#camS')).toBeVisible();
+  await page.locator('#camRecBtn').click();
+  await expect(page.locator('#camCount')).toBeHidden();
+  await expect(page.locator('#camRecBtn')).toHaveAttribute('aria-label', 'Aufnahme starten');
+  await page.locator('#camClose').click();
 });
 
 test('Aufnahme: Vorlage folgt der Pose und meldet Treffer und Halten', async ({ page }) => {
