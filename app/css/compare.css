@@ -53,4 +53,19 @@ html.dragging, html.dragging * { -webkit-user-select: none !important; user-sele
   position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; min-height: 0; padding: 0;
   border-radius: 50%; background: rgba(20, 22, 25, .8); color: #fff; border: 1px solid rgba(255, 255, 255, .25); font-size: 20px;
 }
+#fsTitle {
+  position: absolute; top: 10px; left: 10px; max-width: calc(100% - 76px); margin: 0; padding: 0 14px;
+  min-height: 44px; display: flex; align-items: center; border-radius: 22px; background: rgba(20, 22, 25, .8);
+  color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+#fsTitle:empty { display: none; }
+#fsTitle small { margin-left: 8px; color: rgba(255, 255, 255, .65); font-weight: 400; font-size: 13px; }
+.fsnav {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px; min-height: 0; padding: 0;
+  border-radius: 12px; background: rgba(20, 22, 25, .7); color: #fff; border: 1px solid rgba(255, 255, 255, .25);
+  font-size: 34px; line-height: 1;
+}
+#fsPrev { left: 10px; }
+#fsNext { right: 10px; }
+.fsnav:disabled { opacity: 0; pointer-events: none; }
 #fsHint { position: absolute; left: 12px; bottom: 6px; margin: 0; color: rgba(255, 255, 255, .6); font-size: 13px; pointer-events: none; }
