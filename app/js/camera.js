@@ -3,6 +3,10 @@
 // Die Vorlage folgt auf Wunsch der Pose, die du gerade machst (nächster Nachbar wie beim Scan),
 // und meldet mit Rahmen und Ton, wenn du sie triffst und lange genug hältst.
 // Die fertige Aufnahme läuft durch denselben Scan wie ein geladenes Video.
+//
+// Zwei Schritte: Erst wird das Handy ausgerichtet (Wasserwaage aus den Lagesensoren, verglichen mit
+// der Lage bei der letzten Aufnahme, dazu die Kanten des letzten Bildes), dann stellt sich die
+// Person hin und trifft die Pose.
 
 import { $, status, esc, isoDay, drawScaled, makeCanvas, shareOrDownload } from './util.js';
 import { state, entriesOf, lastEntryOf, examplesOf, imageUrl, loadImage } from './store.js';
@@ -10,6 +14,7 @@ import { detect, isReady, partsInFrame, torsoInFrame, descriptor, distanceToExam
 import { releaseVideo } from './video.js';
 import { session } from './session.js';
 import { handleFile } from './scan.js';
+import { requestLevel, startLevel, stopLevel, currentTilt, compareTilt, uprightTarget } from './level.js';
 
 const MAX_SECONDS = 180;
 const LIVE_CHECK_MS = 400;
@@ -62,8 +67,8 @@ let tracker = null;
 // ---------- Einstellungen (bleiben im Browser gespeichert)
 
 const PREFS_KEY = 'pp-camera';
-/** delay: Selbstauslöser in s · sound: Ton bei Treffer · opacity: Deckkraft der Vorlage in % · choice: von Hand gewählte Vorlage oder null */
-const prefs = { delay: 10, sound: true, opacity: 35, choice: null };
+/** delay: Selbstauslöser in s · sound: Ton bei Treffer · opacity: Deckkraft der Vorlage in % · choice: von Hand gewählte Vorlage oder null · align: Schritt 1 (Handy ausrichten) zeigen */
+const prefs = { delay: 10, sound: true, opacity: 35, choice: null, align: true };
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'));
 } catch {}
@@ -249,6 +254,138 @@ function layoutStage() {
 }
 const stageObserver = window.ResizeObserver ? new ResizeObserver(layoutStage) : null;
 
+// ---------- Schritt 1: Handy ausrichten
+
+/** 'align' (Schritt 1) oder 'pose' (Schritt 2) */
+let step = 'pose';
+/** Lage, auf die ausgerichtet wird: {pitch, roll, saved} (saved: von der letzten Aufnahme) oder null */
+let target = null;
+/** Neuestes Bild: seine Kanten helfen beim Ausrichten */
+let refEntry = null;
+/** Lage beim Start der Aufnahme, wird mit den Bildern gespeichert */
+let recTilt = null;
+let levelOk = false;
+
+const later = (a, b) => (a.date || '') > (b.date || '') || ((a.date || '') === (b.date || '') && (a.created || 0) > (b.created || 0));
+const newest = (list) => list.reduce((a, e) => (!a || later(e, a) ? e : a), null);
+
+/** Gibt es etwas zum Ausrichten? Ein früheres Bild oder (vermutlich) Lagesensoren. */
+const canAlign = () => !!refEntry || (!!window.DeviceOrientationEvent && matchMedia('(pointer: coarse)').matches);
+
+function alignReference() {
+  refEntry = newest(state.entries);
+  const withCam = newest(state.entries.filter((e) => e.cam));
+  target = withCam ? { pitch: withCam.cam.pitch, roll: withCam.cam.roll, saved: true } : null;
+  showEdges(refEntry);
+}
+
+/**
+ * Kanten eines Bildes als durchsichtiges PNG (data-URL): helle Linien, wo sich die Helligkeit stark
+ * ändert (Sobel), die stärksten 12 %. So sieht man Türrahmen, Wandkanten und Möbel des letzten Bildes.
+ */
+export function edgeImage(im, maxW = 360) {
+  const c = drawScaled(im, maxW);
+  const { width: w, height: h } = c;
+  const ctx = c.getContext('2d');
+  const px = ctx.getImageData(0, 0, w, h);
+  const d = px.data;
+  const g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  const mag = new Float32Array(w * h);
+  const hist = new Uint32Array(256);
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const gx = g[i - w + 1] + 2 * g[i + 1] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - 1] - g[i + w - 1];
+      const gy = g[i + w - 1] + 2 * g[i + w] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - w] - g[i - w + 1];
+      const m = Math.min(255, Math.hypot(gx, gy) / 4);
+      mag[i] = m;
+      hist[m | 0]++;
+    }
+  // Schwelle: die stärksten 12 %, aber nicht in fast einfarbigen Bildern (dann zeigt es kaum Linien)
+  let th = 255;
+  for (let n = 0, want = 0.12 * w * h; th > 0 && n < want; th--) n += hist[th];
+  th = Math.max(th, 24);
+  for (let i = 0; i < w * h; i++) {
+    const on = mag[i] > th;
+    d[i * 4] = 90;
+    d[i * 4 + 1] = 200;
+    d[i * 4 + 2] = 255;
+    d[i * 4 + 3] = on ? 230 : 0;
+  }
+  ctx.putImageData(px, 0, 0);
+  return c.toDataURL('image/png');
+}
+
+let edgesId = null;
+async function showEdges(e) {
+  const el = $('camEdges');
+  if (!e) {
+    edgesId = null;
+    el.hidden = true;
+    el.removeAttribute('src');
+    return;
+  }
+  if (edgesId === e.id) return void (el.hidden = false);
+  edgesId = e.id;
+  el.hidden = true;
+  const im = await loadImage(e);
+  if (!im || edgesId !== e.id) return;
+  el.src = edgeImage(im);
+  el.hidden = false;
+}
+
+function setStep(s) {
+  step = s;
+  $('stage').classList.toggle('align', s === 'align');
+  if (s === 'align') {
+    $('camPose').hidden = true;
+    $('stage').classList.remove('match', 'held');
+    tracker = createPoseTracker();
+    levelOk = false;
+    showAlign();
+    status('Schritt 1: Handy ausrichten.');
+  } else {
+    $('camLevel').hidden = true;
+    $('camFit').className = '';
+    $('camFit').textContent = 'Keine Person erkannt';
+    status('Schritt 2: Stell dich in die Pose.');
+  }
+  setRecordingUi('idle');
+}
+
+/** Meldung und Wasserwaage in Schritt 1. */
+function showAlign() {
+  if (step !== 'align' || recorder || countdown) return;
+  const el = $('camFit'), lv = $('camLevel');
+  el.hidden = false;
+  const edges = refEntry ? ' · dann die blauen Linien an die Kanten bringen' : '';
+  const now = currentTilt();
+  if (!now) {
+    lv.hidden = true;
+    el.className = '';
+    el.textContent = refEntry ? 'Schritt 1: Handy so stellen, dass die blauen Linien die Kanten im Bild decken' : 'Schritt 1: Handy fest und gerade aufstellen';
+    return;
+  }
+  const r = compareTilt(now, target || uprightTarget(now));
+  lv.hidden = false;
+  lv.classList.toggle('ok', r.ok);
+  lv.firstElementChild.style.transform = `rotate(${r.dr.toFixed(1)}deg)`;
+  el.className = r.ok ? 'ok' : '';
+  el.textContent = r.ok ? `✓ ${target ? 'Lage wie beim letzten Mal' : 'Handy steht gerade'}${edges}` : `Schritt 1: ${r.text}`;
+  if (r.ok && !levelOk && $('camSound').checked) chime([880, 1320]);
+  levelOk = r.ok;
+}
+
+let alignFrame = 0;
+const onTilt = () => {
+  if (alignFrame) return;
+  alignFrame = requestAnimationFrame(() => {
+    alignFrame = 0;
+    showAlign();
+  });
+};
+
 // ---------- Kamera
 
 async function startStream() {
@@ -281,6 +418,7 @@ function stopStream() {
 
 async function openCamera() {
   if (session.scanning) return;
+  const sensor = requestLevel(); // iOS fragt nur direkt nach dem Tipp
   try {
     audio().resume(); // Ton im Tipp freischalten (iOS), für die Treffer-Signale
   } catch {}
@@ -293,7 +431,10 @@ async function openCamera() {
   $('camSound').checked = prefs.sound;
   $('ghostA').value = prefs.opacity;
   fillTemplates();
-  setRecordingUi('idle');
+  $('camAlignOn').checked = prefs.align;
+  alignReference();
+  setStep(prefs.align && canAlign() ? 'align' : 'pose');
+  sensor.then((ok) => ok && !$('camS').hidden && startLevel(onTilt));
   layoutStage();
   stageObserver?.observe($('stagebox'));
   $('camRecBtn').focus();
@@ -301,7 +442,7 @@ async function openCamera() {
   try {
     wakeLock = await navigator.wakeLock?.request?.('screen'); // Bildschirm bleibt an
   } catch {}
-  status('Kamera bereit.');
+  if (step === 'pose') status('Kamera bereit.');
   liveCheck();
 }
 
@@ -317,8 +458,9 @@ export function closeCamera() {
   clearTimeout(liveTimer);
   countdown = liveTimer = null;
   stopStream();
+  stopLevel();
   const wasOpen = !$('camS').hidden;
-  for (const id of ['camS', 'camCount', 'camRec', 'camFit', 'camPose']) $(id).hidden = true;
+  for (const id of ['camS', 'camCount', 'camRec', 'camFit', 'camPose', 'camLevel']) $(id).hidden = true;
   $('stage').classList.remove('match', 'held');
   document.body.classList.remove('camon');
   stageObserver?.disconnect();
@@ -337,6 +479,11 @@ async function liveCheck() {
   clearTimeout(liveTimer);
   liveTimer = null;
   if ($('camS').hidden || !stream) return;
+  if (step === 'align') {
+    showAlign(); // auch ohne Lagesensoren (dann kommt kein deviceorientation)
+    liveTimer = setTimeout(liveCheck, LIVE_CHECK_MS);
+    return;
+  }
   if (isReady() && cam.videoWidth) {
     let lm = null;
     try {
@@ -401,14 +548,17 @@ const chime = (freqs) => freqs.forEach((f, i) => beep(f, 140, i * 0.11));
 // ---------- Aufnahme
 
 /** Auslöser und Leisten je nach Zustand: 'idle' (bereit), 'count' (Selbstauslöser läuft), 'rec' (Aufnahme). */
-const SHUTTER = { idle: 'Aufnahme starten', count: 'Abbrechen', rec: 'Stoppen und auswerten' };
+const SHUTTER = { align: 'Weiter zur Pose', idle: 'Aufnahme starten', count: 'Abbrechen', rec: 'Stoppen und auswerten' };
 function setRecordingUi(mode) {
   const b = $('camRecBtn');
-  $('camRecL').textContent = SHUTTER[mode];
-  b.setAttribute('aria-label', SHUTTER[mode]);
+  const label = SHUTTER[mode === 'idle' && step === 'align' ? 'align' : mode];
+  $('camRecL').textContent = label;
+  b.setAttribute('aria-label', label);
+  b.classList.toggle('next', mode === 'idle' && step === 'align');
   b.classList.toggle('rec', mode === 'rec');
   b.classList.toggle('wait', mode === 'count');
-  $('camFlip').disabled = $('camSetBtn').disabled = mode !== 'idle';
+  $('camFlip').disabled = $('camSetBtn').disabled = $('camAlign').disabled = mode !== 'idle';
+  $('camAlign').classList.toggle('off', step === 'align' || !canAlign());
   if (mode !== 'idle') toggleSettings(false);
 }
 
@@ -422,6 +572,7 @@ function onRecordButton() {
     return;
   }
   if (recorder) return recorder.stop();
+  if (step === 'align') return setStep('pose');
   if (!stream) return;
   try {
     audio().resume(); // Ton im Klick freischalten (iOS)
@@ -464,6 +615,7 @@ function startRecording() {
   recorder.onstop = finishRecording;
   recorder.start(1000);
   recStart = performance.now();
+  recTilt = currentTilt();
   beep(1040, 300);
   $('camFit').hidden = true;
   $('camRec').hidden = false;
@@ -494,7 +646,7 @@ async function finishRecording() {
   }
   const ext = type.includes('mp4') ? 'mp4' : 'webm';
   const now = new Date();
-  await handleFile(new File([blob], recordingName(now, ext), { type, lastModified: now.getTime() }), { recorded: true });
+  await handleFile(new File([blob], recordingName(now, ext), { type, lastModified: now.getTime() }), { recorded: true, tilt: recTilt });
 }
 
 // ---------- Ereignisse
@@ -511,6 +663,11 @@ export function initCamera() {
     await startStream();
   });
   $('camRecBtn').addEventListener('click', onRecordButton);
+  $('camAlign').addEventListener('click', () => setStep('align'));
+  $('camAlignOn').addEventListener('change', () => {
+    prefs.align = $('camAlignOn').checked;
+    savePrefs();
+  });
   $('camSetBtn').addEventListener('click', () => toggleSettings());
   $('camDelay').addEventListener('click', (e) => {
     const d = e.target.closest('[data-d]')?.dataset.d;

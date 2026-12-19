@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { test, expect, openApp } = require('./fixtures.cjs');
+const { test, expect, openApp, openCameraToPose } = require('./fixtures.cjs');
 
 const IMG_URL = 'https://storage.googleapis.com/mediapipe-assets/pose.jpg';
 const IMG = path.join(__dirname, '.cache', 'pose.jpg');
@@ -158,7 +158,7 @@ test.describe('mit Person im Bild', () => {
     await page.locator('[data-v=add]').click();
 
     await page.evaluate(() => (window.__emptyCam = true));
-    await page.locator('#camOpen').click();
+    await openCameraToPose(page);
     await expect(page.locator('#ghostSel')).toHaveValue('*');
     await expect(page.locator('#camFit')).toHaveText('Keine Person erkannt');
     await expect(page.locator('#camPose')).toBeHidden();

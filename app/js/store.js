@@ -16,6 +16,7 @@
 //   view  'front' | 'back' (Gesicht sichtbar oder nicht; fehlt bei alten Einträgen)
 //   desc  Pose-Fingerabdruck (siehe detect.js) oder null
 //   adj   Feinkorrektur {s, dx, dy, r}
+//   cam   Lage des Handys bei einer Aufnahme in der App {pitch, roll} in Grad (siehe level.js; fehlt sonst)
 // Bilder liegen als ArrayBuffer statt Blob vor, weil ältere iOS-Versionen Blobs in
 // IndexedDB nicht zuverlässig speichern.
 

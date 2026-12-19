@@ -2,7 +2,7 @@
 // Sie decken alle Abläufe ab: Laden, Foto übernehmen, Vergleichen, Editor,
 // Posen verwalten, Sicherung, Speicherung über Neuladen, Aufnahme mit Kamera.
 const path = require('path');
-const { simulateIosVideoGate, test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent } = require('./fixtures.cjs');
+const { simulateIosVideoGate, test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent, openCameraToPose } = require('./fixtures.cjs');
 
 test('lädt ohne Fehler, ohne fremde Dateien und mit eigenen Schriften', async ({ page }) => {
   await openApp(page);
@@ -166,8 +166,7 @@ test('gespeicherte Bilder bleiben nach dem Neuladen erhalten', async ({ page }) 
 
 test('Aufnahme in der App mit Kamera wird gescannt und gibt die Kamera frei', async ({ page }) => {
   await openApp(page);
-  await page.locator('#camOpen').click();
-  await expect(page.locator('#camS')).toBeVisible();
+  await openCameraToPose(page);
   await expect(page.locator('#camFit')).toBeVisible();
   await expect(page.locator('#camFit')).toHaveText('Keine Person erkannt');
   await page.locator('#camSetBtn').click();
@@ -217,7 +216,7 @@ test('auf dem Handy läuft keine Ansicht seitlich über', async ({ page }, info)
   await expect(page.locator('#camS')).toBeVisible();
   await page.locator('#camSetBtn').click();
   expect(await overflow(), 'Kamera').toBe(0);
-  for (const sel of ['#camClose', '#stage', '#camRecBtn', '#camSetBtn', '#camFlip', '#ghostSel', '#camDelay', '#camSound']) {
+  for (const sel of ['#camClose', '#stage', '#camRecBtn', '#camSetBtn', '#camFlip', '#ghostSel', '#camDelay', '#camSound', '#camAlignOn']) {
     await expect(page.locator(sel), sel).toBeInViewport({ ratio: 1 });
   }
   await page.locator('#camClose').click();
@@ -367,7 +366,7 @@ test('Kamera: Vollbild, Einstellungen klappen auf und bleiben gespeichert, Esc s
   // Nach dem Neuladen sind die Einstellungen noch da
   await page.reload();
   await expect(page.locator('#st')).toHaveText('Bereit.', { timeout: 60_000 });
-  await page.locator('#camOpen').click();
+  await openCameraToPose(page);
   await page.locator('#camSetBtn').click();
   await expect(page.locator('#camDelay [data-d="5"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#camSound')).not.toBeChecked();
@@ -381,6 +380,91 @@ test('Kamera: Vollbild, Einstellungen klappen auf und bleiben gespeichert, Esc s
   await expect(page.locator('#camS')).toBeVisible();
   await page.locator('#camRecBtn').click();
   await expect(page.locator('#camCount')).toBeHidden();
+  await expect(page.locator('#camRecBtn')).toHaveAttribute('aria-label', 'Aufnahme starten');
+  await page.locator('#camClose').click();
+});
+
+test('Aufnahme Schritt 1: Handy ausrichten mit Wasserwaage und Kanten, dann Schritt 2', async ({ page }) => {
+  await openApp(page);
+  await addPhotoAsNewPose(page, 'Vorne', '#557799');
+  await saveSelection(page);
+  // Bei der letzten Aufnahme stand das Handy 2° nach hinten geneigt und gerade
+  await page.evaluate(async () => {
+    const store = await import(new URL('js/store.js', location.href).href);
+    await store.putEntry({ ...store.state.entries[0], cam: { pitch: 2, roll: 0 } });
+    await store.reload();
+  });
+  await page.locator('[data-v=add]').click();
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#stage')).toHaveClass(/align/);
+  await expect(page.locator('#camRecBtn')).toHaveAttribute('aria-label', 'Weiter zur Pose');
+  await expect(page.locator('#camAlign')).toHaveClass(/off/);
+  // Kanten des letzten Bildes statt Vorlage
+  await expect(page.locator('#camEdges')).toBeVisible();
+  expect(await page.$eval('#camEdges', (i) => i.src.startsWith('data:image/png'))).toBe(true);
+  await expect(page.locator('#ghost')).toBeHidden();
+  // Ohne Lagesensoren: nur die Kanten
+  await expect(page.locator('#camFit')).toHaveText('Schritt 1: Handy so stellen, dass die blauen Linien die Kanten im Bild decken');
+  await expect(page.locator('#camLevel')).toBeHidden();
+
+  // Lagesensoren: Richtung „oben“ im Gerät → beta/gamma wie vom Browser
+  const orient = (x, y, z) =>
+    page.evaluate(([x, y, z]) => {
+      const n = Math.hypot(x, y, z);
+      [x, y, z] = [x / n, y / n, z / n];
+      const beta = (Math.atan2(y, Math.hypot(x, z)) * 180) / Math.PI;
+      const gamma = (Math.atan2(-x, z) * 180) / Math.PI;
+      for (let i = 0; i < 30; i++) dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma }));
+    }, [x, y, z]);
+  const rad = Math.PI / 180;
+  // senkrecht: 2° weniger nach hinten als beim letzten Mal
+  await orient(0, 1, 0.0001);
+  await expect(page.locator('#camFit')).toHaveText('Schritt 1: oben 2,0° von dir weg kippen');
+  await expect(page.locator('#camLevel')).toBeVisible();
+  await expect(page.locator('#camLevel')).not.toHaveClass(/ok/);
+  // 2° nach hinten, aber 3° im Uhrzeigersinn gedreht (Oberkante nach rechts)
+  await orient(-Math.sin(3 * rad), Math.cos(3 * rad), Math.tan(2 * rad));
+  await expect(page.locator('#camFit')).toHaveText('Schritt 1: oben 3,0° nach links drehen');
+  // Die Linie dreht sich mit, damit sie waagerecht bleibt wie der echte Horizont
+  expect(await page.$eval('#camLevel i', (i) => i.style.transform)).toBe('rotate(-3deg)');
+  // wie beim letzten Mal: grün
+  await orient(0, Math.cos(2 * rad), Math.sin(2 * rad));
+  await expect(page.locator('#camFit')).toHaveText('✓ Lage wie beim letzten Mal · dann die blauen Linien an die Kanten bringen');
+  await expect(page.locator('#camFit')).toHaveClass(/ok/);
+  await expect(page.locator('#camLevel')).toHaveClass(/ok/);
+
+  // Weiter zu Schritt 2: Vorlage statt Kanten; zurück über den Knopf oben rechts
+  await page.locator('#camRecBtn').click();
+  await expect(page.locator('#stage')).not.toHaveClass(/align/);
+  await expect(page.locator('#ghost')).toBeVisible();
+  await expect(page.locator('#camEdges')).toBeHidden();
+  await expect(page.locator('#camRecBtn')).toHaveAttribute('aria-label', 'Aufnahme starten');
+  await expect(page.locator('#camFit')).toHaveText('Keine Person erkannt');
+  await expect(page.locator('#camAlign')).not.toHaveClass(/off/);
+  await page.locator('#camAlign').click();
+  await expect(page.locator('#stage')).toHaveClass(/align/);
+  await page.locator('#camRecBtn').click();
+
+  // Die Lage beim Start der Aufnahme wird mitgenommen (und mit den Bildern gespeichert)
+  await page.locator('#camSetBtn').click();
+  await page.locator('#camDelay [data-d="0"]').click();
+  await page.locator('#camRecBtn').click();
+  await expect(page.locator('#camRec')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.locator('#camRecBtn').click();
+  await expect(page.locator('#st')).toHaveText(/Fertig|Prüfe|keine/i, { timeout: 90_000 });
+  const tilt = await page.evaluate(async () => (await import(new URL('js/session.js', location.href).href)).session.tilt);
+  expect(tilt.pitch).toBeCloseTo(2, 1);
+  expect(tilt.roll).toBeCloseTo(0, 1);
+
+  // Schritt 1 lässt sich abschalten
+  await page.locator('#camOpen').click();
+  await page.locator('#camRecBtn').click();
+  await page.locator('#camSetBtn').click();
+  await page.locator('#camAlignOn').uncheck();
+  await page.locator('#camClose').click();
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#stage')).not.toHaveClass(/align/);
   await expect(page.locator('#camRecBtn')).toHaveAttribute('aria-label', 'Aufnahme starten');
   await page.locator('#camClose').click();
 });
@@ -425,7 +509,7 @@ test('Aufnahme: Vorlage steht auf „automatisch“, sobald es Bilder mit erkann
   await saveSelection(page);
   await page.locator('[data-v=add]').click();
   // Synthetisches Bild ohne Person: kein Fingerabdruck, also nichts zuzuordnen, die Pose steht zur Wahl
-  await page.locator('#camOpen').click();
+  await openCameraToPose(page);
   await expect(page.locator('#ghost')).toBeVisible();
   expect(await page.$$eval('#ghostSel option', (o) => o.map((x) => x.value))).toEqual(['', 'Vorne']);
   await expect(page.locator('#ghostSel')).toHaveValue('Vorne');
@@ -437,7 +521,7 @@ test('Aufnahme: Vorlage steht auf „automatisch“, sobald es Bilder mit erkann
     await store.putEntry({ ...e, desc: Array(23).fill(0.1) });
     await store.reload();
   });
-  await page.locator('#camOpen').click();
+  await openCameraToPose(page);
   await expect(page.locator('#ghostSel')).toHaveValue('*');
   await expect(page.locator('#ghost')).toBeVisible();
   await expect(page.locator('#camSound')).toBeChecked();

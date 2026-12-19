@@ -61,7 +61,7 @@ body.camon { overflow: hidden; }
   background: rgba(255, 255, 255, .14);
   color: #fff;
 }
-span.camicon { visibility: hidden; }
+span.camicon, .camicon.off { visibility: hidden; }
 .camview svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Meldung oben: Ausschnitt vor der Aufnahme, Aufnahmezeit währenddessen */
@@ -95,6 +95,24 @@ span.camicon { visibility: hidden; }
 .stage video, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .stage.mirror video, .stage.mirror img { transform: scaleX(-1); }
 .stage img { pointer-events: none; }
+/* Schritt 1: Kanten des letzten Bildes und Wasserwaage statt Vorlage und Posen-Schild */
+.stage.align #ghost, .stage.align #camPose, .stage:not(.align) #camEdges, .stage:not(.align) #camLevel { display: none; }
+#camLevel {
+  position: absolute; left: 15%; right: 15%; top: calc(50% - 1.5px); height: 3px; pointer-events: none;
+  border-inline: 14px solid transparent;
+}
+/* feste Marken links und rechts: dort muss die Linie liegen */
+#camLevel::before, #camLevel::after {
+  content: ""; position: absolute; top: 0; width: 14px; height: 3px; background: rgba(255, 255, 255, .9);
+  box-shadow: 0 0 3px rgba(0, 0, 0, .8);
+}
+#camLevel::before { left: -14px; }
+#camLevel::after { right: -14px; }
+#camLevel i {
+  position: absolute; inset: 0; border-radius: 2px;
+  background: #fff; box-shadow: 0 0 3px rgba(0, 0, 0, .8); transition: transform .1s linear;
+}
+#camLevel.ok i, #camLevel.ok::before, #camLevel.ok::after { background: var(--green); }
 #camCount {
   position: absolute;
   inset: 0;
@@ -212,6 +230,10 @@ span.camicon { visibility: hidden; }
 .shutter i::before { content: ""; width: 56px; height: 56px; border-radius: 50%; background: var(--red); transition: all .15s; }
 .shutter.rec i::before { width: 28px; height: 28px; border-radius: 6px; }
 .shutter.wait i::before { background: rgba(255, 255, 255, .3); }
+/* Schritt 1: weiter zur Pose */
+.shutter.next i::before { background: #fff; }
+.shutter.next i::after { content: "→"; grid-area: 1 / 1; color: #000; font: 700 28px/1 Inter, sans-serif; }
+.shutter.next i::before { grid-area: 1 / 1; }
 .camview :focus-visible { outline-color: #fff; }
 
 @media (max-width: 330px) {

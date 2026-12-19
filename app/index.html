@@ -58,17 +58,18 @@
     <div class="camtop">
       <button id="camClose" class="camicon" aria-label="Kamera schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <div class="camstat"><div id="camFit" hidden role="status"></div><div id="camRec" hidden></div></div>
-      <span class="camicon" aria-hidden="true"></span>
+      <button id="camAlign" class="camicon" aria-label="Zurück zu Schritt 1: Handy ausrichten"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="9" width="20" height="6" rx="3"/><circle cx="12" cy="12" r="1.5"/><path d="M8 9v6M16 9v6"/></svg></button>
     </div>
     <div class="stagebox" id="stagebox">
-      <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><div id="camCount" hidden></div><div id="camPose" hidden role="status"></div></div>
+      <div class="stage" id="stage"><video id="cam" playsinline muted autoplay></video><img id="ghost" alt="" hidden><img id="camEdges" alt="" hidden><div id="camLevel" hidden aria-hidden="true"><i></i></div><div id="camCount" hidden></div><div id="camPose" hidden role="status"></div></div>
     </div>
     <div class="camset" id="camSet" hidden>
       <label class="camfield" id="ghostRow"><span>Vorlage</span><select id="ghostSel"></select></label>
       <label class="camfield" id="ghostL"><span>Deckkraft der Vorlage</span><input type="range" id="ghostA" min="10" max="80" value="35"></label>
       <div class="camfield"><span id="camDelayL">Selbstauslöser</span><div class="seg" id="camDelay" role="radiogroup" aria-labelledby="camDelayL"><button data-d="0" role="radio">Aus</button><button data-d="5" role="radio">5 s</button><button data-d="10" role="radio">10 s</button></div></div>
       <label class="chk"><input type="checkbox" id="camSound" checked> Ton bei Treffer</label>
-      <p class="camtip">Handy fest aufstellen, mit der Vorlage decken, jede Pose etwa 3 s halten. „Automatisch“: Die Vorlage folgt der Pose, die du machst. Bei Treffer wird der Rahmen grün und es klingt zweimal, nach 3 s Halten dreimal.</p>
+      <label class="chk"><input type="checkbox" id="camAlignOn" checked> Vorher Handy ausrichten (Schritt 1)</label>
+      <p class="camtip">Schritt 1: Handy fest aufstellen und ausrichten. Die Wasserwaage zeigt, wie das Handy beim letzten Mal stand, die blauen Linien die Kanten des letzten Bildes. Schritt 2: in die Pose, mit der Vorlage decken, jede Pose etwa 3 s halten. „Automatisch“: Die Vorlage folgt der Pose, die du machst. Bei Treffer wird der Rahmen grün und es klingt zweimal, nach 3 s Halten dreimal.</p>
     </div>
     <div class="camctl">
       <button id="camSetBtn" class="camside" aria-expanded="false" aria-controls="camSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Einstellungen</span></button>

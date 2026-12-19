@@ -7,7 +7,12 @@ Alles läuft im Browser, und es gibt keinen eigenen Server. Deine Bilder verlass
 ## So benutzt du die App
 
 1. **Aufnehmen.** Tippe auf „Jetzt aufnehmen“ und stelle das Handy fest auf. Die Kamera öffnet sich im Vollbild: oben Schließen (✕, am Rechner auch Esc) und die Meldung zum Ausschnitt bzw. die Aufnahmezeit, in der Mitte das Kamerabild, unten Einstellungen, Auslöser und Kamera wechseln. Unter „Einstellungen“ wählst du Vorlage, Deckkraft, Selbstauslöser (Aus, 5 s, 10 s) und den Ton bei Treffer; die App merkt sich das für das nächste Mal.
-   - Dein letztes Bild liegt halbtransparent als Vorlage über der Kamera. Stell dich so hin, dass du dich damit deckst.
+   - **Schritt 1: Handy ausrichten.** Zuerst stellst du nur das Handy auf, noch ohne dich davor:
+     - **Wasserwaage:** Eine Linie in der Bildmitte zeigt, wie das Handy steht, oben die Anweisung in Grad, z. B. „oben 2,0° von dir weg kippen · oben 1,5° nach links drehen“. „Zu dir“ und „links“ gelten für den, der auf den Bildschirm schaut. Ziel ist die Lage bei deiner letzten Aufnahme in der App, beim ersten Mal senkrecht und gerade. Stimmt es auf 1° genau, werden Linie und Meldung grün und es klingt kurz. Die Lage kommt aus den Lagesensoren; iOS fragt beim ersten Mal nach der Erlaubnis („Bewegung und Ausrichtung“). Ohne Sensoren (z. B. am Rechner) fehlt die Wasserwaage.
+     - **Kanten:** Blaue Linien zeigen die Kanten deines letzten Bildes, also Türrahmen, Wandkanten und Möbel. Verschieb das Handy, bis die Kanten des Raums auf den Linien liegen. Dann stimmen Ort, Höhe und Abstand.
+     - Dann „Weiter zur Pose“. Mit dem Knopf oben rechts kommst du zurück zu Schritt 1. Unter „Einstellungen“ lässt sich Schritt 1 abschalten („Vorher Handy ausrichten“).
+     - Die App speichert die Lage beim Start der Aufnahme mit den Bildern; sie ist das Ziel für das nächste Mal.
+   - **Schritt 2: Pose.** Dein letztes Bild liegt halbtransparent als Vorlage über der Kamera. Stell dich so hin, dass du dich damit deckst.
    - Oben prüft die App den Ausschnitt: Sie erkennt in der Vorlage, welche Körperteile zu sehen sind (Kopf, Schultern, Hüfte, Knie, Füße), und verlangt dieselben. Endet die Vorlage an den Knien, müssen also keine Füße ins Bild. Außerdem vergleicht sie, wie groß du im Bild bist, und sagt „etwas näher ran“ oder „etwas weiter weg“, wenn es mehr als 10 % abweicht. Passt beides, steht dort „✓ Ausschnitt wie in der Vorlage“. Ohne Vorlage reicht Kopf bis Hüfte.
    - **Vorlage „automatisch“** (Standard, sobald es gespeicherte Bilder mit erkannter Haltung gibt): Die Vorlage folgt der Pose, die du gerade machst, auch während der Aufnahme. Die App vergleicht dazu gut zweimal pro Sekunde deinen Pose-Fingerabdruck mit den gespeicherten Bildern jeder Pose (wie beim Scan, siehe unten) und legt das letzte Bild der ähnlichsten Pose darüber. Gewechselt wird erst, wenn eine andere Pose zweimal hintereinander besser passt, damit die Vorlage nicht flackert. Unten im Bild steht groß, welche Pose erkannt ist und wie gut sie passt.
    - **Signal bei Treffer:** Triffst du die Pose der Vorlage, wird der Rahmen grün, es klingt zweimal (und das Handy vibriert, wo der Browser das kann). Hältst du sie 3 Sekunden, wird der Rahmen breiter und es klingt dreimal: Dann kannst du zur nächsten Pose. Den Ton schaltest du unter „Einstellungen“ ab („Ton bei Treffer“), der Rahmen bleibt. Du kannst die Vorlage auch von Hand festlegen; dann meldet die App nur Treffer für diese Pose.
@@ -112,7 +117,8 @@ Eine Content-Security-Policy in `index.html` erlaubt nur eigene Dateien und Verb
 | `scan.js` | Video abtasten → gehaltene Abschnitte → Vorschläge pro Pose; Fotos |
 | `session.js` | Zustand des aktuellen Videos: Quelle, Auswahl, weitere Posen |
 | `review.js` | Vorschläge anzeigen, Feinauswahl im Video, Speichern |
-| `camera.js` | Aufnahme mit Vorlage, Live-Prüfung (Ausschnitt, Pose-Zuordnung, Treffer-Signal), Selbstauslöser, MediaRecorder |
+| `camera.js` | Aufnahme in zwei Schritten (Handy ausrichten, dann Pose), Vorlage, Live-Prüfung (Ausschnitt, Pose-Zuordnung, Treffer-Signal), Selbstauslöser, MediaRecorder |
+| `level.js` | Wasserwaage aus den Lagesensoren: Neigung und Drehung des Handys, Vergleich mit der letzten Aufnahme |
 | `align.js` | Ähnlichkeitstransformation über die Körperpunkte, Zeichnen der Vergleichsbilder |
 | `compare.js` | Vergleichsansicht: Termine, Modi, Regler, Warnungen, PNG-Export |
 | `zoom.js` | Synchroner Zoom im Vergleichsbild: Doppeltippen, Ziehen, zwei Finger, Mausrad |
@@ -174,6 +180,7 @@ IndexedDB-Datenbank `koerper-verlauf` (Name aus der Zeit, als die App „Körper
   src, t,                // Quelldatei und Zeitpunkt im Video
   lens,                  // Kamera-Infos aus den Video-Metadaten, falls vorhanden
   adj: { s, dx, dy, r }  // Feinkorrektur: Größe, Verschiebung, Drehung
+  cam: { pitch, roll }   // Lage des Handys bei einer Aufnahme in der App, in Grad (fehlt sonst)
 }
 ```
 

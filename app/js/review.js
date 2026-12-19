@@ -260,6 +260,8 @@ async function saveSelection() {
         t: c.t,
         lens: session.lens,
         adj: { s: 1, dx: 0, dy: 0, r: 0 },
+        // Lage des Handys bei der Aufnahme: Ziel für Schritt 1 beim nächsten Mal
+        ...(session.tilt ? { cam: { pitch: +session.tilt.pitch.toFixed(1), roll: +session.tilt.roll.toFixed(1) } } : {}),
       };
       try {
         await putEntry(e);

@@ -15,6 +15,8 @@ export const session = {
   lens: '',
   /** In der App aufgenommenes Video (File), bis die Auswahl gespeichert ist; sonst null */
   recorded: null,
+  /** Lage des Handys beim Start der Aufnahme in der App ({pitch, roll} in Grad) oder null */
+  tilt: null,
 };
 
 export function resetSession() {

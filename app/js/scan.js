@@ -30,12 +30,13 @@ const MAX_SUGGESTIONS = 3;
 const SAMPLE_W = 480;
 
 /** Video oder Foto verarbeiten. `recorded`: gerade in der App aufgenommen (kann gespeichert werden). */
-export async function handleFile(file, { recorded = false } = {}) {
+export async function handleFile(file, { recorded = false, tilt = null } = {}) {
   if (session.scanning) return;
   $('res').hidden = true;
   $('fine').hidden = true;
   resetSession();
   session.recorded = recorded ? file : null;
+  session.tilt = recorded ? tilt : null;
   $('recSave').hidden = !recorded;
   try {
     if (/^video\//.test(file.type) || /\.(mov|mp4|m4v)$/i.test(file.name)) await scanVideo(file);

@@ -146,4 +146,15 @@ function simulateIosVideoGate() {
   };
 }
 
-module.exports = { simulateIosVideoGate, test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent };
+/** Kamera öffnen und, falls Schritt 1 (Handy ausrichten) kommt, weiter zu Schritt 2 (Pose). */
+async function openCameraToPose(page) {
+  await page.locator('#camOpen').click();
+  await expect(page.locator('#camS')).toBeVisible();
+  if (await page.locator('#stage.align').count()) {
+    await expect(page.locator('#camRecBtn')).toHaveAttribute('aria-label', 'Weiter zur Pose');
+    await page.locator('#camRecBtn').click();
+  }
+  await expect(page.locator('#stage')).not.toHaveClass(/align/);
+}
+
+module.exports = { simulateIosVideoGate, test, expect, openApp, syntheticPng, addPhotoAsNewPose, saveSelection, canvasHasContent, openCameraToPose };

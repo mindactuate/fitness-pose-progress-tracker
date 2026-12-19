@@ -13,7 +13,7 @@ Bedienung, Aufbau der App und Datenmodell stehen in [`app/README.md`](app/README
 | Pfad | Inhalt |
 | --- | --- |
 | `app/` | die App: `index.html`, `css/`, `js/` (ES-Module, ohne Build-Schritt), `sw.js` + `manifest.webmanifest` (installierbar, offline), `mp/` (MediaPipe), `fonts/`, `icons/` |
-| `tests/app.spec.cjs` | Ende-zu-Ende-Tests: Laden, Foto übernehmen, Vergleichen (auch Vollbild mit Posenwechsel), Editor, Posen verwalten, Bilder und Termine löschen, Sicherung (ZIP und alte JSON), Neuladen, Aufnahme mit simulierter Kamera (inkl. Video speichern, Vorlage „automatisch“), Spulen per Regler und Wischen, „Nicht speichern“, Bildrate, Umbenennen während der Prüfung, kein Überlauf auf dem Handy |
+| `tests/app.spec.cjs` | Ende-zu-Ende-Tests: Laden, Foto übernehmen, Vergleichen (auch Vollbild mit Posenwechsel), Editor, Posen verwalten, Bilder und Termine löschen, Sicherung (ZIP und alte JSON), Neuladen, Aufnahme mit simulierter Kamera (inkl. Schritt 1 mit simulierten Lagesensoren, Video speichern, Vorlage „automatisch“), Spulen per Regler und Wischen, „Nicht speichern“, Bildrate, Umbenennen während der Prüfung, kein Überlauf auf dem Handy |
 | `tests/person.spec.cjs` | Tests mit echtem Personenfoto (MediaPipe-Testbild, wird bei Bedarf geladen): Regelvorschlag, Lernen aus gespeicherten Bildern, Abtasten beim Abspielen und per Springen, Vorlage folgt der Pose vor der Kamera mit Treffer- und Halte-Signal |
 | `tests/pwa.spec.cjs` | Manifest und Icons, Offline-Start mit Posenerkennung, Teilen an die App |
 | `tests/media/` | kurzes Testvideo mit 25 Bildern/s (mit ffmpeg erzeugtes Testbild) für die Bild-für-Bild-Schritte |
